@@ -1,0 +1,20 @@
+{
+  "id": "mcp-servers",
+  "title": "Project-scoped MCP servers",
+  "question": "Should the container ship project MCP servers (.mcp.json) pre-enabled for the agent?",
+  "default": false,
+  "recommendedWhen": "The repo already has an .mcp.json, or the agent needs a project-specific tool server.",
+  "requires": [],
+  "conflicts": [],
+  "files": [
+    { "from": "mcp.json.example", "to": ".devcontainer/examples/mcp.json.example", "mode": "0644" },
+    { "from": "settings.json.example", "to": ".devcontainer/examples/claude-settings.json.example", "mode": "0644" }
+  ],
+  "fragment": null,
+  "postCreate": ["postCreate.d/65-mcp-check.sh"],
+  "placeholders": [],
+  "manualSteps": [
+    "Merge the two examples into <repo>/.mcp.json and <repo>/.claude/settings.json — do not leave them in .devcontainer/examples/.",
+    "Servers requiring interactive OAuth cannot be authenticated headlessly; expect to authorize them once per config dir."
+  ]
+}

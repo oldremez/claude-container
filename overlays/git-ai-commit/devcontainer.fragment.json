@@ -1,0 +1,16 @@
+{
+  "customizations": {
+    "vscode": {
+      "settings": {
+        // Without this, VS Code's Commit button sends the message through its
+        // own input box and NEVER opens an editor — which means the
+        // prepare-commit-msg hook's output is generated and then discarded
+        // (git treats a non-empty -m message as source=message and the hook
+        // bails). Turning it on routes the Commit button through a real editor
+        // so the drafted message is what you see and edit.
+        "git.useEditorAsCommitInput": true,
+        "git.verboseCommit": false
+      }
+    }
+  }
+}

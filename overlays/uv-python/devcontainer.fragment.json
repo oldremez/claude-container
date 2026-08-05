@@ -1,0 +1,12 @@
+{
+  "features": {
+    // uv fetches its own Python toolchain on demand, so this covers both
+    // "the project is Python" and "some tool the agent shells out to is
+    // distributed as a Python package" without adding a separate Python
+    // feature to a non-Python image.
+    //
+    // The second case is the common one in agent containers: `uvx <pkg>` runs
+    // a one-off tool in a throwaway environment.
+    "ghcr.io/devcontainers-extra/features/uv:1": {}
+  }
+}

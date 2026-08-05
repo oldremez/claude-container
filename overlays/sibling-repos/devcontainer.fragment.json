@@ -1,0 +1,22 @@
+{
+  "mounts": [
+    // A sibling repo the project depends on at runtime (a data repo, a shared
+    // library you develop in lockstep, a monorepo neighbour).
+    //
+    // ${localWorkspaceFolder} is the HOST path of this repo, so ../sibling is
+    // resolved on the host — the container never sees the host's directory
+    // layout otherwise. Duplicate this line per sibling.
+    //
+    // Caveat worth knowing before you rely on it: if the sibling doesn't exist
+    // on the host, Docker CREATES it as an empty root-owned directory rather
+    // than failing. The symptom is an empty dependency, not an error.
+    "source=${localWorkspaceFolder}/../{{SIBLING_REPO}},target=/workspaces/{{SIBLING_REPO}},type=bind,consistency=cached"
+  ],
+  "containerEnv": {
+    // Point the project at the container-side path. This deliberately overrides
+    // whatever host path is baked into .env — dotenv-style loaders never
+    // override an already-set variable, so containerEnv wins without you
+    // having to maintain two .env files.
+    "{{SIBLING_ENV_VAR}}": "/workspaces/{{SIBLING_REPO}}"
+  }
+}

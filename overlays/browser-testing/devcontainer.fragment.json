@@ -1,0 +1,15 @@
+{
+  "runArgs": [
+    // Chromium's sandbox needs more than the default 64MB of /dev/shm; without
+    // this it crashes mid-run with "Target closed" / "Browser has disconnected",
+    // which looks like a flaky test rather than a container limit.
+    "--shm-size=1g"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-playwright.playwright"
+      ]
+    }
+  }
+}

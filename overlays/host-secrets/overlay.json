@@ -1,0 +1,20 @@
+{
+  "id": "host-secrets",
+  "title": "Pass host environment secrets into the container",
+  "question": "Does the project need API keys or tokens from the host environment (ANTHROPIC_API_KEY, GITHUB_TOKEN, vendor keys)?",
+  "default": false,
+  "recommendedWhen": "The project calls paid/authenticated APIs at runtime or in tests. NOT needed just to use Claude Code — that authenticates via the mounted ~/.claude OAuth login.",
+  "requires": [],
+  "conflicts": [],
+  "files": [],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/64-secrets-check.sh"],
+  "placeholders": [
+    { "name": "{{SECRET_ENV_VAR}}", "prompt": "Each secret's variable name — duplicate the remoteEnv line per secret", "example": "ETHERSCAN_API_KEY" },
+    { "name": "{{SECRET_ENV_VAR_LIST}}", "prompt": "Space-separated list of the same names, for the create-time check", "example": "ETHERSCAN_API_KEY GITHUB_TOKEN" }
+  ],
+  "manualSteps": [
+    "Export each variable on the HOST (shell profile, direnv, 1Password CLI) before launching the container.",
+    "Never put real values in devcontainer.json — it is committed."
+  ]
+}

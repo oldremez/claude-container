@@ -1,0 +1,44 @@
+# One hostname per line. Resolved to A records at every container start by
+# init-firewall.sh; everything not listed here (and not in the GitHub ranges
+# imported from api.github.com/meta when github.com appears below) is DROPped.
+#
+# Keep this list as short as the project actually needs. Every entry is a hole,
+# and a host that serves arbitrary user content (gist, pastebin, a public
+# bucket) is a hole big enough to exfiltrate the repo through.
+
+# --- Claude Code: required ---------------------------------------------------
+api.anthropic.com
+# Feature flags / telemetry. Without it the CLI still works but stalls on
+# startup requests until they time out.
+statsig.anthropic.com
+# Crash reporting.
+sentry.io
+# Needed for the interactive `claude auth login` OAuth flow (subscription
+# login). Drop both if you authenticate with ANTHROPIC_API_KEY only.
+claude.ai
+console.anthropic.com
+
+# --- source control ----------------------------------------------------------
+# Presence of github.com also triggers the api.github.com/meta CIDR import.
+github.com
+api.github.com
+raw.githubusercontent.com
+objects.githubusercontent.com
+
+# --- package registries ------------------------------------------------------
+# Trim to the ones your stack uses.
+registry.npmjs.org
+pypi.org
+files.pythonhosted.org
+
+# --- VS Code -----------------------------------------------------------------
+# Installing/updating extensions inside the container needs these; remove them
+# if you always attach with extensions already installed.
+marketplace.visualstudio.com
+update.code.visualstudio.com
+vscode.download.prss.microsoft.com
+
+# --- project-specific --------------------------------------------------------
+# Add the APIs this project actually calls, e.g.:
+# api.etherscan.io
+# eth-mainnet.g.alchemy.com

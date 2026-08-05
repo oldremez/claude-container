@@ -1,0 +1,244 @@
+# SETUP.md — prompt template: set up a dev container from this template
+
+> **How to use this file.** Point an agent at it from the target repo:
+>
+> > "Set up a dev container for this repo based on the template at
+> > https://github.com/oldremez/claude-container. Follow its SETUP.md."
+>
+> Everything below is addressed to that agent. It is deliberately written as
+> instructions, not prose — follow it in order.
+
+---
+
+You are setting up a development container for a repository so that a coding
+agent can work in it productively and safely. The template you are working from
+is a **base layer plus opt-in overlays**; your job is to interview the user,
+assemble the right combination, and report honestly on what you did and what is
+left for a human to do.
+
+## Rules that override your defaults
+
+1. **Ask before assuming.** The questionnaire in Step 2 is not optional. A
+   wrong guess here costs a container rebuild and, in the firewall/root cases,
+   a debugging session.
+2. **Never invent a value for a placeholder.** If you cannot determine one from
+   the repo, ask. An unresolved or fabricated placeholder is a broken container.
+3. **Preserve the comments.** Every JSONC comment in the template is the reason
+   a line exists. Carry them into the assembled files verbatim. Do not
+   "clean up" the output by stripping them, and do not reformat with a tool
+   that drops them.
+4. **Never write a secret value** into any file you create. Secrets are
+   referenced by name via `${localEnv:…}`, never inlined.
+5. **Do not delete an existing `.devcontainer/`** without showing the user what
+   is there and getting explicit agreement. Offer to merge instead.
+6. **Report what you skipped.** If something in the target repo makes an
+   overlay inapplicable, say so in the final report rather than silently
+   dropping it.
+
+## Step 0 — get the template, then read it
+
+Clone it **outside** the target repo — a scratch directory, not a subdirectory,
+not a submodule. Nothing from the template itself gets committed to the target
+repo; only the `.devcontainer/` you assemble from it does.
+
+```bash
+git clone --depth 1 https://github.com/oldremez/claude-container /tmp/claude-container
+```
+
+Every template-relative path below (`base/…`, `overlays/…`, `tests/…`) means a
+path inside that clone. If you already have a local checkout, use it, but check
+it is current — `git -C <checkout> pull` — because the gotchas list is the part
+that changes.
+
+If you cannot run `git` (no network egress, read-only sandbox), read the files
+over HTTP instead, from
+`https://raw.githubusercontent.com/oldremez/claude-container/main/<path>`, and
+say in your final report that you did — you will not be able to run the
+template's own validation harness that way.
+
+Read, in this order:
+
+- `README.md` — the layout and the overlay list.
+- `base/README.md` — what base gives you and why each key is there.
+- `docs/gotchas.md` — the catalogue of failure modes. Most of your judgment
+  calls in Step 2 are answered here.
+- The `README.md` of each overlay whose question the user answers "yes" to.
+
+## Step 1 — survey the target repo
+
+Determine, from the repo itself, and state what you found:
+
+| Question | Where to look |
+| --- | --- |
+| Language + runtime version | `package.json` (`engines`), `.nvmrc`, `pyproject.toml`, `go.mod`, `Gemfile`, `rust-toolchain.toml` |
+| Package manager + install command | lockfile name (`package-lock.json` → `npm ci`, `pnpm-lock.yaml` → `pnpm install --frozen-lockfile`, `uv.lock` → `uv sync`, …) |
+| Repo/project name | directory name, `package.json` `name`, git remote |
+| Ports the project serves on | `server.js`/`main.py`/`docker-compose.yml`, README, `PORT` defaults |
+| Existing `.devcontainer/` | if present, read it — you are merging, not replacing |
+| Existing `.mcp.json`, `.claude/`, `.githooks/` | tells you which overlays are already half-configured |
+| Test command | `package.json` scripts, `Makefile`, CI workflow |
+| Does anything shell out to `docker`, `uvx`, a browser? | grep the source for `docker `, `uvx `, `playwright`, `puppeteer` |
+| Does it read a path outside its own tree? | env vars ending in `_DIR`/`_PATH` in `.env.example`, config files |
+| External API hosts it calls | `.env.example` keys, base URLs in source — these become firewall allowlist entries |
+
+Do this **before** asking questions, so you can propose defaults instead of
+asking the user things the repo already answers.
+
+## Step 2 — interview
+
+Ask these, in one batch, with your survey-derived defaults filled in. Present
+the recommendation and the cost, not just the option.
+
+### Always asked
+
+| # | Question | Default |
+| --- | --- | --- |
+| 1 | Base image? | derived from Step 1; must already contain the language runtime **and** Node (the `claude-code` feature installs via npm and will fail on an image with neither) |
+| 2 | Container user name? | `node` for JS images, `vscode` for most others |
+| 3 | Host directory for the persisted Claude config? | `${localEnv:HOME}/claude-configs/<org>/<repo>` |
+| 4 | Ports to forward? | from Step 1 |
+| 5 | Dependency install command? | from Step 1 |
+| 6 | Enable bypass-permissions (no per-tool approval prompts)? | **yes** — the container is the boundary. Say plainly that this lets the agent run any command inside the container without asking. |
+
+### Per overlay
+
+For each directory under `overlays/`, read its `overlay.json` and ask the
+`question` field, presenting `default` and `recommendedWhen`. The overlays are:
+
+| Overlay | Ask about | Default |
+| --- | --- | --- |
+| `firewall` | default-deny egress allowlist | no |
+| `docker-in-docker` | Docker from inside the container (+ a **separate** root-container question) | no |
+| `git-ai-commit` | AI-drafted commit messages | yes |
+| `sibling-repos` | mount a neighbouring repo | no |
+| `persist-caches` | shell history + package cache volumes | yes |
+| `mcp-servers` | project MCP servers pre-enabled | no |
+| `host-secrets` | forward host env secrets | no |
+| `uv-python` | `uv` / `uvx` tooling | no |
+| `browser-testing` | headless browser for e2e | no |
+
+Then apply these **decision rules**, and tell the user when one fires:
+
+- If `docker-in-docker` **and** root are both chosen → bypass-permissions is
+  off, unattended runs will block on the first prompt. Confirm the user
+  accepts this. Docker alone does **not** require root; say so.
+- If `firewall` **and** `docker-in-docker` are both chosen → warn that the
+  firewall flushes the chains DinD installs, and that this combination needs
+  hands-on debugging.
+- If `firewall` is chosen → ask which external API hosts from Step 1 to add to
+  the allowlist, and list them.
+- If the repo has no e2e suite, don't offer `browser-testing`. Same logic for
+  every other overlay: don't ask a question the repo has already answered.
+
+## Step 3 — assemble
+
+Create `.devcontainer/` in the target repo.
+
+### 3a. Copy base
+
+Left side is the template clone from Step 0; right side is the target repo.
+
+```
+base/devcontainer.json      → .devcontainer/devcontainer.json
+base/postCreate.sh          → .devcontainer/postCreate.sh          (chmod +x)
+base/postCreate.d/*.sh      → .devcontainer/postCreate.d/*.sh
+```
+
+Drop `50-project-deps.sh` if the project genuinely has no install step.
+
+### 3b. Merge each chosen overlay
+
+For every chosen overlay, using its `overlay.json`:
+
+- **`files[]`** → copy `from` → `to`, applying `mode`.
+- **`postCreate[]`** → copy into `.devcontainer/postCreate.d/`, keeping the
+  numeric prefix (that prefix *is* the ordering contract).
+- **`fragment`** → merge into `.devcontainer/devcontainer.json`.
+- **`optionalFragments[]`** → ask its `question` separately; merge only on yes.
+
+### Merge semantics — follow exactly
+
+| Case | Rule |
+| --- | --- |
+| Key present only in the fragment | add it |
+| Both values are objects | deep-merge recursively |
+| Both values are arrays | concatenate, then remove duplicates, base's entries first |
+| Both values are scalars and differ | fragment wins, and you **must** flag it in the final report |
+| `"$unset": ["a.b.c", …]` | delete those dotted paths **after** merging; not a real devcontainer key — never leave it in the output |
+| `"//"` keys | documentation only; drop them from the output |
+
+Merge **textually**, keeping the comments from both sides. Do not round-trip
+the file through a JSON parser — that silently deletes every comment, and the
+comments are the point.
+
+> `tests/merge.js` in the template implements these same rules for CI. It
+> strips comments, so it is a *validation oracle*, not the way to produce the
+> real file. From the template clone you may run
+> `node tests/build-variant.js --overlays a,b --out /tmp/x` to check your merge
+> result against it; the JSON structure should match.
+
+### 3c. Resolve placeholders
+
+Every `{{PLACEHOLDER}}` in every copied file must be replaced. Base's are
+listed in `base/README.md`; each overlay's are in its `overlay.json`
+`placeholders[]`. Grep the assembled `.devcontainer/` for `{{` when you're
+done — zero hits is the pass condition.
+
+### 3d. Non-`.devcontainer` files
+
+Some overlays write outside `.devcontainer/` (`.githooks/prepare-commit-msg`).
+Tell the user, since those are files they'll see in `git status`.
+
+If `git-ai-commit` is enabled, also ensure `.vscode/settings.json` has
+`"git.useEditorAsCommitInput": true` — merge into an existing file rather than
+overwriting it.
+
+## Step 4 — validate before reporting
+
+Run every one of these and report the result. Do not claim success on a check
+you skipped.
+
+1. `grep -r '{{' .devcontainer/ .githooks/ 2>/dev/null` → must be empty.
+2. Every `.sh` parses: `bash -n <file>` for each.
+3. `devcontainer.json` parses as JSONC (strip comments, then `JSON.parse`).
+4. `workspaceFolder`, the `workspaceMount` target, and the trust path in
+   `20-claude-trust.sh` all refer to the **same** absolute path.
+5. `remoteUser` is consistent with the `~/.claude` mount target
+   (`/home/<user>/.claude`) and with `CLAUDE_CONFIG_DIR`.
+6. If `remoteUser` is `root`: the two `claudeCode.*` settings are **absent**.
+   If it is non-root: they are **present**.
+7. No secret values anywhere: `grep -rE '(sk-|ghp_|AKIA|-----BEGIN)' .devcontainer/`.
+8. Every `postCreate.d/` file the chosen overlays declare is present, and no
+   file from an unchosen overlay is.
+9. `postStartCommand` exists **iff** the firewall overlay was chosen.
+
+## Step 5 — report
+
+Output, in this order:
+
+1. **Files created/modified**, as a list.
+2. **Choices made**, one line each, including every decision rule that fired
+   and every scalar merge conflict from Step 3b.
+3. **Manual steps before first launch** — collect the `manualSteps[]` of each
+   chosen overlay, plus always:
+   - create the Claude config host directory (`mkdir -p <path>`) so Docker
+     doesn't create it root-owned;
+   - clone any sibling repos;
+   - export any host secrets;
+   - rebuild/reopen the container.
+4. **First steps after launch:**
+   - `claude auth login` (interactive — it cannot be scripted, and nothing in
+     the container works without it);
+   - watch the create log for `==> postCreate: done`;
+   - if the firewall is on, confirm `init-firewall: done` appears at start;
+   - commit the generated `.devcontainer/devcontainer-lock.json` once the first
+     build succeeds, so feature versions are pinned for future rebuilds
+     (gotchas #25).
+5. **What you did NOT do**, and why.
+
+## If the repo already has a `.devcontainer/`
+
+Do not overwrite. Show the user a diff-shaped summary — what the template adds,
+what conflicts, what their existing config does that the template doesn't — and
+let them choose per conflict. Their existing setup usually encodes a
+project-specific reason you cannot see from the file.

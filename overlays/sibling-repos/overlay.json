@@ -1,0 +1,20 @@
+{
+  "id": "sibling-repos",
+  "title": "Mount sibling repositories",
+  "question": "Does this project need another repo checked out next to it (a data repo, a shared library, a monorepo neighbour)?",
+  "default": false,
+  "recommendedWhen": "The project reads a path outside its own tree at runtime.",
+  "requires": [],
+  "conflicts": [],
+  "files": [],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": [],
+  "placeholders": [
+    { "name": "{{SIBLING_REPO}}", "prompt": "Directory name of the sibling repo, as it sits next to this one on the host", "example": "jenga-data" },
+    { "name": "{{SIBLING_ENV_VAR}}", "prompt": "Env var the project uses to locate it (delete the containerEnv block if there is none)", "example": "JENGA_DATA_DIR" }
+  ],
+  "manualSteps": [
+    "Clone the sibling repo on the host BEFORE the first `devcontainer up` — Docker creates a missing bind source as an empty root-owned directory instead of failing.",
+    "Repeat the mounts entry for each additional sibling."
+  ]
+}

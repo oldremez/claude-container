@@ -1,0 +1,13 @@
+{
+  "//": "Copy to <repo>/.mcp.json. Project-scoped MCP servers, committed and shared with everyone who opens the container. Paths are relative to the workspace folder.",
+  "mcpServers": {
+    "example-local": {
+      "command": "node",
+      "args": ["mcp/example-server.js"]
+    },
+    "example-uvx": {
+      "command": "uvx",
+      "args": ["some-mcp-package"]
+    }
+  }
+}

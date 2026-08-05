@@ -1,0 +1,20 @@
+{
+  "id": "firewall",
+  "title": "Default-deny egress firewall",
+  "question": "Restrict the container's outbound network to an allowlist (Anthropic APIs, GitHub, package registries)?",
+  "default": false,
+  "recommendedWhen": "The agent runs unattended, or the repo contains anything you'd mind seeing exfiltrated.",
+  "requires": [],
+  "conflicts": [],
+  "files": [
+    { "from": "init-firewall.sh", "to": ".devcontainer/firewall/init-firewall.sh", "mode": "0755" },
+    { "from": "allowed-domains.txt", "to": ".devcontainer/firewall/allowed-domains.txt", "mode": "0644" }
+  ],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/60-firewall-deps.sh"],
+  "placeholders": [],
+  "manualSteps": [
+    "Add any project-specific API hosts to .devcontainer/firewall/allowed-domains.txt.",
+    "After the first start, check the container log for 'init-firewall: done' — a failed verification exits non-zero and the container starts anyway."
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "uv-python",
+  "title": "uv (Python toolchain / uvx one-off tools)",
+  "question": "Is the project Python, or does anything in it shell out to a Python tool via `uvx`?",
+  "default": false,
+  "recommendedWhen": "Python project, or the codebase calls `uvx <something>` at runtime.",
+  "requires": [],
+  "conflicts": [],
+  "files": [],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/66-uv-prewarm.sh"],
+  "placeholders": [
+    {
+      "name": "{{UV_PREWARM_COMMANDS}}",
+      "prompt": "Commands to warm the uv cache, each ending in `|| true`. Delete the snippet if nothing needs pre-warming.",
+      "example": "uvx --from 'git+https://github.com/org/tool@v1.2.3' tool --help >/dev/null 2>&1 || true"
+    }
+  ],
+  "manualSteps": [
+    "For a Python project, put `uv sync` in postCreate.d/50-project-deps.sh rather than here."
+  ]
+}

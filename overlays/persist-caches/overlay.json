@@ -1,0 +1,18 @@
+{
+  "id": "persist-caches",
+  "title": "Persist shell history and package caches",
+  "question": "Keep bash history and the package-manager cache across container rebuilds (named volumes)?",
+  "default": true,
+  "recommendedWhen": "Always, unless disk on the Docker VM is tight.",
+  "requires": [],
+  "conflicts": [],
+  "files": [],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/63-history.sh"],
+  "placeholders": [
+    { "name": "{{PACKAGE_CACHE_DIR}}", "prompt": "Container path of the package manager's cache", "example": "/home/node/.npm  (pnpm: /home/node/.local/share/pnpm/store, pip/uv: /home/vscode/.cache/uv, cargo: /usr/local/cargo/registry)" }
+  ],
+  "manualSteps": [
+    "These volumes are named after the project. `docker volume rm <project>-pkgcache` if a corrupt cache ever needs resetting."
+  ]
+}

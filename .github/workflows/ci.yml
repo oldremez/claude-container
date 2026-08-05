@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Fast feedback: structure, merge rules, shell syntax. Runs on every push and
+  # is what you should look at first when something goes red.
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Unit + drift-guard tests
+        run: node --test tests/*.test.js
+
+      - name: Assemble every variant (fails on unresolved placeholders)
+        run: |
+          node tests/build-variant.js --out /tmp/v-base
+          node tests/build-variant.js --out /tmp/v-all \
+            --overlays "$(node tests/build-variant.js --list | awk '{print $1}' | paste -sd, -)"
+
+      - name: shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          # Lint the ASSEMBLED scripts, not the raw templates: a template with a
+          # placeholder in command position ({{PROJECT_INSTALL_CMD}}) is not
+          # parseable shell, and stubbing it out would mean linting something
+          # nobody ever runs. /tmp/v-all contains every snippet, resolved.
+          #
+          # SC1091: snippets are sourced from postCreate.sh, so their
+          #         dependencies aren't resolvable in isolation.
+          # SC2148: snippets have no shebang by design — they are sourced, and a
+          #         shebang would wrongly suggest they can be executed directly.
+          shellcheck -e SC1091,SC2148 \
+            $(find /tmp/v-all -name '*.sh' -o -name 'prepare-commit-msg') \
+            tests/smoke.sh
+
+  # The expensive half: actually build the container and assert the claims the
+  # template makes about it. A template that only lints is a template that
+  # passes CI while producing a container nobody can start.
+  build:
+    runs-on: ubuntu-latest
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: minimal
+            overlays: ''
+            optional: ''
+            smoke: base
+          - name: typical
+            overlays: 'git-ai-commit,persist-caches'
+            optional: ''
+            smoke: base
+          - name: firewalled
+            overlays: 'firewall,persist-caches'
+            optional: ''
+            smoke: firewall
+          - name: docker
+            overlays: 'docker-in-docker'
+            optional: ''
+            smoke: docker
+          - name: docker-root
+            overlays: 'docker-in-docker'
+            optional: 'root-container'
+            smoke: docker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Assemble variant into a fixture workspace
+        run: |
+          node tests/build-variant.js \
+            --out fixture \
+            --overlays "${{ matrix.overlays }}" \
+            --optional "${{ matrix.optional }}"
+          # The Claude config bind source must exist, or Docker creates it
+          # root-owned — the exact failure documented in docs/gotchas.md #12.
+          mkdir -p "$HOME/claude-configs/ci/sample"
+          cp tests/smoke.sh fixture/smoke.sh
+          chmod +x fixture/smoke.sh
+          echo '--- assembled devcontainer.json ---'
+          cat fixture/.devcontainer/devcontainer.json
+
+      - name: Build container and run smoke test
+        uses: devcontainers/ci@v0.3
+        with:
+          subFolder: fixture
+          push: never
+          # Runs after the container is created AND started, so postStart
+          # (i.e. the firewall) has already applied by the time this executes.
+          runCmd: ./smoke.sh ${{ matrix.smoke }}

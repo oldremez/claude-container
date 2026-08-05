@@ -1,0 +1,116 @@
+{
+  // ---------------------------------------------------------------------------
+  // BASE devcontainer for agent-driven development.
+  //
+  // This file is JSONC (comments allowed) — keep the comments when you copy it.
+  // They are the rationale for every non-obvious key; deleting them is how a
+  // future rebuild silently loses a behaviour nobody remembers asking for.
+  //
+  // Placeholders — double-braced ALL_CAPS tokens — MUST all be resolved during
+  // setup. They are listed in ./README.md. `tests/structure.test.js` fails if
+  // an assembled .devcontainer/ still contains one.
+  //
+  // Note that a placeholder can sit where JSON syntax requires a value rather
+  // than a string (forwardPorts, below), so substitution has to happen BEFORE
+  // this file is parsed as JSON. Resolve, then validate — not the reverse.
+  // ---------------------------------------------------------------------------
+  "name": "{{PROJECT_NAME}}",
+
+  // Pick an image that ALREADY contains the project's language runtime. The
+  // claude-code feature installs via npm and fails on an image with no Node —
+  // do not start from a bare `base:ubuntu` and expect the feature to bootstrap
+  // one for you. Swap this line for your stack's image (python:3.12, go:1, …)
+  // and, if it has no Node, add ghcr.io/devcontainers/features/node:1.
+  "image": "{{BASE_IMAGE}}",
+
+  "features": {
+    // Installs the `claude` CLI. Pin it in devcontainer-lock.json (commit that
+    // file) so a rebuild six months from now resolves the same feature build.
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+
+  "mounts": [
+    // Claude Code's entire config dir — OAuth credentials, conversation
+    // transcripts, prompt history, per-project trust state — persisted OUTSIDE
+    // the container so a rebuild doesn't log you out and erase history.
+    //
+    // A HOST BIND, deliberately not a named Docker volume: a volume survives a
+    // container rebuild but lives on the Docker VM's disk image, and any change
+    // that recreates that VM (colima delete, Docker Desktop factory reset,
+    // `docker volume prune`) destroys it. A host directory survives all three.
+    //
+    // Kept separate from the host's own ~/.claude on purpose: this container
+    // has its own login, its own history and its own trust state. Convention:
+    // ~/claude-configs/<org>/<repo>. The directory must exist on the host
+    // before first `devcontainer up` (see ../SETUP.md's manual steps) —
+    // otherwise the Docker daemon creates it root-owned.
+    //
+    // The target MUST be the container user's real $HOME/.claude, not an
+    // arbitrary path: any subprocess an agent spawns (a nested `claude -p`, a
+    // git hook, a sandboxed tool run) inherits only $HOME and resolves
+    // credentials from $HOME/.claude — it will never see CLAUDE_CONFIG_DIR.
+    "source={{CLAUDE_CONFIG_HOST_DIR}},target=/home/{{REMOTE_USER}}/.claude,type=bind,consistency=cached"
+  ],
+
+  "containerEnv": {
+    // Same path the CLI would derive from $HOME anyway — set explicitly because
+    // it ALSO relocates the config *file*. Claude Code resolves the config dir
+    // as `CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")` but the config file
+    // as `join(CLAUDE_CONFIG_DIR || homedir(), ".claude.json")`. With the var
+    // unset, .claude.json lands in $HOME — OFF the mount — and prompt history
+    // plus trust state are lost on every rebuild.
+    "CLAUDE_CONFIG_DIR": "/home/{{REMOTE_USER}}/.claude"
+  },
+
+  "customizations": {
+    "vscode": {
+      // Extensions are NOT inherited from the host VS Code. Anything the agent
+      // workflow depends on has to be listed here or it simply isn't installed.
+      "extensions": [
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        // The container is the security boundary, so the extension may offer
+        // and default to bypassPermissions. Without allowDangerouslySkipPermissions
+        // the mode isn't even listed in the UI; without initialPermissionMode
+        // every new conversation starts in "default" and prompts per command.
+        //
+        // !! Both of these MUST be removed if remoteUser is root — Claude Code
+        // refuses to skip permissions as uid 0. See ../overlays/docker-in-docker/README.md.
+        //
+        // The shell alias in postCreate.d/30-claude-bypass-alias.sh covers the
+        // integrated terminal only: the extension spawns its own bundled binary
+        // and never sources ~/.bashrc. Both halves are needed.
+        "claudeCode.allowDangerouslySkipPermissions": true,
+        "claudeCode.initialPermissionMode": "bypassPermissions"
+      }
+    }
+  },
+
+  // Pinned, not derived. The trust-dialog pre-accept in
+  // postCreate.d/20-claude-trust.sh keys off this exact absolute path, and so
+  // does every project-scoped entry in ~/.claude.json. If it drifts, the agent
+  // silently drops project permissions and re-prompts for trust.
+  "workspaceFolder": "/workspaces/{{PROJECT_NAME}}",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/{{PROJECT_NAME}},type=bind,consistency=cached",
+
+  "forwardPorts": [{{FORWARD_PORTS}}],
+
+  // Non-root. Agents shell out constantly; running that as root means every
+  // file they touch on a bind mount comes back root-owned on the host, and it
+  // disables bypassPermissions outright.
+  "remoteUser": "{{REMOTE_USER}}",
+  // Linux hosts only-ish: remaps the container user's uid/gid to the host
+  // user's so bind-mounted files keep sane ownership. No-op on Docker Desktop
+  // for macOS/Windows.
+  "updateRemoteUserUID": true,
+
+  "runArgs": [
+    // PID 1 that reaps zombies. Matters here more than in a normal devcontainer:
+    // agents spawn `claude`, `git`, test runners and browsers as short-lived
+    // children, and without an init the container accumulates defunct processes.
+    "--init"
+  ],
+
+  "postCreateCommand": ".devcontainer/postCreate.sh"
+}

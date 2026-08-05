@@ -1,0 +1,25 @@
+{
+  "id": "docker-in-docker",
+  "title": "Docker inside the container",
+  "question": "Does the project need to run Docker (compose stacks, testcontainers, building images) from inside the devcontainer?",
+  "default": false,
+  "recommendedWhen": "The test suite or local stack shells out to docker/docker compose.",
+  "requires": [],
+  "conflicts": [],
+  "warnsWith": ["firewall"],
+  "files": [],
+  "fragment": "devcontainer.fragment.json",
+  "optionalFragments": [
+    {
+      "file": "root-container.fragment.json",
+      "question": "Must the container run as ROOT? (Only if something other than Docker requires uid 0 — Docker itself does not.)",
+      "default": false,
+      "effect": "Sets remoteUser=root and REMOVES bypass-permissions: Claude Code refuses --dangerously-skip-permissions as uid 0, so every tool call will prompt."
+    }
+  ],
+  "postCreate": ["postCreate.d/61-docker-check.sh"],
+  "placeholders": [],
+  "manualSteps": [
+    "If you enabled the root variant, expect per-command approval prompts — unattended runs will block."
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  // Merged into devcontainer.json. Arrays concatenate, objects deep-merge.
+  //
+  // NET_ADMIN + NET_RAW are what let a non-privileged container manipulate its
+  // own netfilter tables. They apply to the container's OWN network namespace
+  // only — this does not grant access to the host's networking.
+  "runArgs": [
+    "--cap-add=NET_ADMIN",
+    "--cap-add=NET_RAW"
+  ],
+
+  // postSTART, not postCreate: iptables rules live in the network namespace and
+  // are lost on every container stop. Running it at create time would also
+  // block the feature installs that happen right after.
+  //
+  // `sudo -n` (non-interactive) so a missing sudoers entry fails fast and
+  // visibly instead of hanging on a password prompt with no TTY.
+  "postStartCommand": "sudo -n .devcontainer/firewall/init-firewall.sh",
+
+  "containerEnv": {
+    // Read by nothing in the template — present so `env | grep FIREWALL` in a
+    // confusing session answers "is this container firewalled?" instantly.
+    "DEVCONTAINER_FIREWALL": "enabled"
+  }
+}

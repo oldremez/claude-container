@@ -1,0 +1,15 @@
+{
+  "mounts": [
+    // Shell history survives rebuilds. Small, but an agent session leans on
+    // reverse-search constantly and losing it is a daily papercut.
+    "source={{PROJECT_NAME}}-bashhistory,target=/commandhistory,type=volume",
+    // Package-manager cache. A NAMED VOLUME, not a bind: this is disposable,
+    // regenerable data where volume speed beats bind-mount durability — the
+    // opposite trade-off from ~/.claude, which is irreplaceable and therefore
+    // a host bind. Losing this costs one slow install.
+    "source={{PROJECT_NAME}}-pkgcache,target={{PACKAGE_CACHE_DIR}},type=volume"
+  ],
+  "containerEnv": {
+    "HISTFILE": "/commandhistory/.bash_history"
+  }
+}

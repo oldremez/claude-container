@@ -1,0 +1,7 @@
+{
+  "//": "Copy to <repo>/.claude/settings.json (committed, shared). Servers listed in .mcp.json are NOT enabled until they appear here or are approved interactively — an unattended agent otherwise just never sees their tools.",
+  "enabledMcpjsonServers": [
+    "example-local",
+    "example-uvx"
+  ]
+}

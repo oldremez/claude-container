@@ -1,0 +1,15 @@
+{
+  "features": {
+    // Runs a real dockerd INSIDE the container. The feature declares
+    // `privileged: true` and `init: true` itself — you do not add
+    // --privileged to runArgs by hand.
+    //
+    // It also adds the remote user to the `docker` group, which is why you do
+    // NOT need remoteUser: root to use Docker here. Keep it non-root; see the
+    // README for what root costs you.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "moby": true,
+      "dockerDashComposeVersion": "v2"
+    }
+  }
+}

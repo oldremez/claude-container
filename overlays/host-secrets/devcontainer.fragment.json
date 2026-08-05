@@ -1,0 +1,13 @@
+{
+  "remoteEnv": {
+    // remoteEnv, NOT containerEnv: containerEnv values are baked into the
+    // container's configuration and show up in `docker inspect`. remoteEnv is
+    // injected into the remote process's environment instead.
+    //
+    // ${localEnv:X} reads X from the environment of whatever launched the
+    // devcontainer. It resolves to an EMPTY STRING when unset — never an error
+    // — so a forgotten export looks like an auth failure much later.
+    // postCreate.d/64-secrets-check.sh exists to make that loud at create time.
+    "{{SECRET_ENV_VAR}}": "${localEnv:{{SECRET_ENV_VAR}}}"
+  }
+}

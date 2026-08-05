@@ -1,0 +1,19 @@
+{
+  "id": "browser-testing",
+  "title": "Headless browser for e2e tests",
+  "question": "Does the project run browser-driven tests (Playwright, Puppeteer, Cypress) that the agent should be able to execute?",
+  "default": false,
+  "recommendedWhen": "There is an e2e suite. Without it the agent cannot verify frontend changes at all.",
+  "requires": [],
+  "conflicts": [],
+  "files": [],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/67-browsers.sh"],
+  "placeholders": [
+    { "name": "{{BROWSER_INSTALL_CMD}}", "prompt": "Browser install command", "example": "npx playwright install --with-deps chromium" }
+  ],
+  "manualSteps": [
+    "Browser downloads are large; expect a slower first create.",
+    "With the firewall overlay, add the browser CDN host to allowed-domains.txt if browsers are ever installed after create time."
+  ]
+}
