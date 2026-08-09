@@ -29,6 +29,28 @@
     "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
   },
 
+  // Runs on the HOST, before the container is created — the only lifecycle hook
+  // in that window, and so the only place the Claude config bind source below
+  // can be brought into existence in time. Without it, a host directory that
+  // isn't there aborts `devcontainer up` at container start, *after* a full
+  // image build has succeeded (gotchas #12). Keep this path byte-identical to
+  // the mount source; two spellings of the same directory is the same bug.
+  //
+  // Must be idempotent: the spec runs initializeCommand on creation AND on
+  // every subsequent start, possibly more than once per session — which is why
+  // it is `mkdir -p` and not `mkdir`.
+  //
+  // Array form, not a string: an array is executed without a shell, so a $HOME
+  // containing spaces stays a single argument. The trade-off is that no shell
+  // expansion happens here — the path is resolved by devcontainer variable
+  // substitution (${localEnv:HOME}), which does not need one.
+  //
+  // Native-Windows hosts (not WSL): `mkdir` there is a cmd.exe builtin rather
+  // than an executable, so this exact array cannot be exec'd. Replace it with
+  // a cmd/PowerShell equivalent, e.g.
+  // ["powershell","-NoProfile","-Command","New-Item -ItemType Directory -Force -Path '...'"].
+  "initializeCommand": ["mkdir", "-p", "{{CLAUDE_CONFIG_HOST_DIR}}"],
+
   "mounts": [
     // Claude Code's entire config dir — OAuth credentials, conversation
     // transcripts, prompt history, per-project trust state — persisted OUTSIDE
@@ -41,9 +63,17 @@
     //
     // Kept separate from the host's own ~/.claude on purpose: this container
     // has its own login, its own history and its own trust state. Convention:
-    // ~/claude-configs/<org>/<repo>. The directory must exist on the host
-    // before first `devcontainer up` (see ../SETUP.md's manual steps) —
-    // otherwise the Docker daemon creates it root-owned.
+    // ~/.claude-containers/<org>/<repo> — hidden, and one root for every
+    // container's state so it doesn't sprawl across $HOME.
+    //
+    // Deliberately NOT nested under ~/.claude: that directory is managed by
+    // Claude Code itself (it runs a scheduled cleanup pass and keeps its own
+    // backups/), and the scope of that housekeeping is a versioned
+    // implementation detail. Container state does not belong in its blast
+    // radius.
+    //
+    // The source must exist before the container is created; the
+    // initializeCommand above is what guarantees that.
     //
     // The target MUST be the container user's real $HOME/.claude, not an
     // arbitrary path: any subprocess an agent spawns (a nested `claude -p`, a

@@ -7,7 +7,7 @@ For a container that already exists and is misbehaving. Each row points at the
 
 | Symptom | Likely cause | See |
 | --- | --- | --- |
-| Logged out after every rebuild | `~/.claude` isn't mounted, or the mount source didn't exist on the host and Docker made it root-owned | #4, #12 |
+| Logged out after every rebuild | `~/.claude` isn't mounted, or the config dir moved (old `~/claude-configs` vs `~/.claude-containers`) and the new one is a fresh, unauthenticated directory | #4, #12 |
 | Logged in, but prompt history and trust reset every rebuild | `CLAUDE_CONFIG_DIR` unset — `.claude.json` is landing beside the mount, not in it | #2 |
 | Everything vanished after a Docker/colima settings change | config was on a named volume, not a host bind | #4 |
 | Interactive session authenticated, spawned subprocess isn't | mount target isn't the real `$HOME/.claude` | #3 |
@@ -37,7 +37,8 @@ For a container that already exists and is misbehaving. Each row points at the
 
 | Symptom | Likely cause | See |
 | --- | --- | --- |
-| A mounted sibling repo is empty | the host source didn't exist; Docker created an empty root-owned dir | #12 |
+| Container won't start: `bind source path does not exist` | a bind source is missing on the host — clone the sibling repo; for the config dir, check `initializeCommand` survived into the assembled config and spells the same path as the mount | #12 |
+| A mounted sibling repo is empty | someone `mkdir`-ed the missing source instead of cloning it, or the mount went through `-v` (wslc), which invents it | #12 |
 | Files created in the container are root-owned on the host | running as root, or `updateRemoteUserUID` off | #1 |
 | `git` says "detected dubious ownership" | uid mismatch on a bind-mounted repo; needs `safe.directory` | #18 |
 | `git commit` fails with an identity error | `user.name`/`user.email` not present in this container | #18 |

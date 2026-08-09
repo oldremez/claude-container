@@ -24,7 +24,7 @@ const DEFAULT_PLACEHOLDERS = {
   '{{PROJECT_NAME}}': 'sample',
   '{{BASE_IMAGE}}': 'mcr.microsoft.com/devcontainers/javascript-node:24-bookworm',
   '{{REMOTE_USER}}': 'node',
-  '{{CLAUDE_CONFIG_HOST_DIR}}': '${localEnv:HOME}/claude-configs/ci/sample',
+  '{{CLAUDE_CONFIG_HOST_DIR}}': '${localEnv:HOME}/.claude-containers/ci/sample',
   '{{FORWARD_PORTS}}': '3000',
   '{{PROJECT_INSTALL_CMD}}': 'echo "no dependencies to install"',
   '{{SIBLING_REPO}}': 'sample-data',

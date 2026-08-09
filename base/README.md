@@ -21,6 +21,7 @@ base/
 | --- | --- |
 | `claude-code` feature | The whole point of the template. |
 | Bind-mounted `~/.claude` | Without it, every rebuild logs you out and erases conversation history. There is no version of this template where you don't want it. |
+| `initializeCommand` that creates the host side of that mount | The mount is in base, so its host-side prerequisite belongs in base too. `initializeCommand` is the only hook that runs on the host *before* the container is created; every other hook is too late, and a missing source fails the start outright (gotchas #12). |
 | `CLAUDE_CONFIG_DIR` set to that same path | Relocates `.claude.json` *into* the mount. Unset, it lands in `$HOME` and prompt/trust state is lost on rebuild anyway — the mount alone is not enough. |
 | Trust pre-accept | An untrusted workspace drops project-scoped permissions silently; an unattended agent then blocks on a dialog. |
 | `bypassPermissions` (VS Code settings + shell alias) | The container is the boundary. Needs *both* halves — see below. |
@@ -63,6 +64,6 @@ Resolved during setup; `tests/structure.test.js` fails on any that survive.
 | `{{PROJECT_NAME}}` | `jenga` |
 | `{{BASE_IMAGE}}` | `mcr.microsoft.com/devcontainers/javascript-node:24-bookworm` |
 | `{{REMOTE_USER}}` | `node`, `vscode` |
-| `{{CLAUDE_CONFIG_HOST_DIR}}` | `${localEnv:HOME}/claude-configs/acme/jenga` |
+| `{{CLAUDE_CONFIG_HOST_DIR}}` | `${localEnv:HOME}/.claude-containers/acme/jenga` |
 | `{{FORWARD_PORTS}}` | `3000, 5432` (or empty) |
 | `{{PROJECT_INSTALL_CMD}}` | `npm ci` |

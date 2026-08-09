@@ -95,10 +95,33 @@ the recommendation and the cost, not just the option.
 | --- | --- | --- |
 | 1 | Base image? | derived from Step 1; must already contain the language runtime **and** Node (the `claude-code` feature installs via npm and will fail on an image with neither) |
 | 2 | Container user name? | `node` for JS images, `vscode` for most others |
-| 3 | Host directory for the persisted Claude config? | `${localEnv:HOME}/claude-configs/<org>/<repo>` |
+| 3 | Host directory for the persisted Claude config? | `${localEnv:HOME}/.claude-containers/<org>/<repo>`, or `${localEnv:HOME}/.claude-containers/<repo>` when the repo has no git remote to take an org from |
 | 4 | Ports to forward? | from Step 1 |
 | 5 | Dependency install command? | from Step 1 |
 | 6 | Enable bypass-permissions (no per-tool approval prompts)? | **yes** — the container is the boundary. Say plainly that this lets the agent run any command inside the container without asking. |
+
+Do not offer a path under `~/.claude`. That directory is Claude Code's own, and
+it is actively managed — a scheduled cleanup pass, its own `backups/` — under
+rules that are a versioned implementation detail. Container state does not go
+inside it.
+
+On question 3, check whether the user already has the pre-`.claude-containers`
+location and say so if they do:
+
+```bash
+ls -d ~/claude-configs 2>/dev/null && echo "old convention — see the migration note below"
+```
+
+If it exists, it holds live OAuth credentials. Tell them to move it rather than
+letting a new path be created alongside it, which logs every existing container
+out with no explanation:
+
+```bash
+mv ~/claude-configs ~/.claude-containers
+```
+
+Ask before running it, and leave any config dir belonging to a *different* repo
+alone — this is one move of a shared directory, not a per-repo step.
 
 ### Per overlay
 
@@ -211,6 +234,10 @@ you skipped.
 8. Every `postCreate.d/` file the chosen overlays declare is present, and no
    file from an unchosen overlay is.
 9. `postStartCommand` exists **iff** the firewall overlay was chosen.
+10. `initializeCommand`'s path and the Claude config mount's `source=` are the
+    **same string**, character for character. Two spellings of one directory
+    means the hook creates a directory the mount does not use, and the mount
+    still fails.
 
 ## Step 5 — report
 
@@ -221,9 +248,10 @@ Output, in this order:
    and every scalar merge conflict from Step 3b.
 3. **Manual steps before first launch** — collect the `manualSteps[]` of each
    chosen overlay, plus always:
-   - create the Claude config host directory (`mkdir -p <path>`) so Docker
-     doesn't create it root-owned;
-   - clone any sibling repos;
+   - clone any sibling repos (the Claude config directory is *not* on this list:
+     `initializeCommand` creates it on the host at `up` time);
+   - `mv ~/claude-configs ~/.claude-containers` if they were on the old
+     convention and have not moved it yet;
    - export any host secrets;
    - rebuild/reopen the container.
 4. **First steps after launch:**

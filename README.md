@@ -21,6 +21,26 @@ The agent clones the template somewhere outside the target repo, surveys the rep
 by hand. [SETUP.md](SETUP.md) is the whole contract — it is written to be
 executed, not skimmed.
 
+## Migrating from `~/claude-configs`
+
+The persisted per-container Claude config now lives under
+`~/.claude-containers/<org>/<repo>`; it used to be `~/claude-configs/<org>/<repo>`.
+Hidden, one root instead of a document-looking folder at the top of `$HOME` —
+and not under `~/.claude`, which Claude Code manages itself.
+
+If you set up a container before this change, move the directory. It holds live
+OAuth credentials, so leaving it behind logs you out of every existing
+container:
+
+```bash
+mv ~/claude-configs ~/.claude-containers
+```
+
+Then update the mount `source=` and the `initializeCommand` path in each
+existing `.devcontainer/devcontainer.json` — they must stay identical — and
+rebuild. Containers already built against the old path keep working until you
+do; nothing is deleted by the rename.
+
 ## Layout
 
 ```
@@ -40,7 +60,8 @@ tests/                Drift guards, merge-rule unit tests, in-container smoke te
 
 ## What base always gives you
 
-Persistent Claude config (auth, history, trust) on a host bind mount;
+Persistent Claude config (auth, history, trust) on a host bind mount, created on
+the host by `initializeCommand` before the container exists;
 `CLAUDE_CONFIG_DIR` set so `.claude.json` lands inside it; the workspace trust
 dialog pre-accepted; bypass-permissions wired in **both** places it has to be;
 a pinned `workspaceFolder`; non-root user with UID remapping; `--init`; and a

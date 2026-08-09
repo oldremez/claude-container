@@ -8,8 +8,11 @@
     // layout otherwise. Duplicate this line per sibling.
     //
     // Caveat worth knowing before you rely on it: if the sibling doesn't exist
-    // on the host, Docker CREATES it as an empty root-owned directory rather
-    // than failing. The symptom is an empty dependency, not an error.
+    // on the host, the container will not start — `--mount` refuses to create a
+    // missing bind source (gotchas #12). Unlike base's Claude config dir, this
+    // one gets NO initializeCommand `mkdir`: the fix for a missing checkout is
+    // to clone it, and an empty directory in its place turns a clear start-time
+    // error into a dependency that silently has no content.
     "source=${localWorkspaceFolder}/../{{SIBLING_REPO}},target=/workspaces/{{SIBLING_REPO}},type=bind,consistency=cached"
   ],
   "containerEnv": {

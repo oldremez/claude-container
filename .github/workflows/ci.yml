@@ -86,13 +86,24 @@ jobs:
             --out fixture \
             --overlays "${{ matrix.overlays }}" \
             --optional "${{ matrix.optional }}"
-          # The Claude config bind source must exist, or Docker creates it
-          # root-owned — the exact failure documented in docs/gotchas.md #12.
-          mkdir -p "$HOME/claude-configs/ci/sample"
+          # No mkdir of the Claude config dir here, deliberately: creating it by
+          # hand is what this workflow used to do, and it hid the bug. The
+          # assembled devcontainer.json's initializeCommand has to create it,
+          # and the build step below is what proves it (docs/gotchas.md #12).
           cp tests/smoke.sh fixture/smoke.sh
           chmod +x fixture/smoke.sh
           echo '--- assembled devcontainer.json ---'
           cat fixture/.devcontainer/devcontainer.json
+
+      - name: Config bind source does not exist yet
+        run: |
+          # Establishes the precondition the next two steps depend on: if the
+          # directory were already there, the build would pass whether or not
+          # initializeCommand does anything.
+          if [ -e "$HOME/.claude-containers/ci/sample" ]; then
+            echo "precondition failed: $HOME/.claude-containers/ci/sample already exists" >&2
+            exit 1
+          fi
 
       - name: Build container and run smoke test
         uses: devcontainers/ci@v0.3
@@ -102,3 +113,12 @@ jobs:
           # Runs after the container is created AND started, so postStart
           # (i.e. the firewall) has already applied by the time this executes.
           runCmd: ./smoke.sh ${{ matrix.smoke }}
+
+      - name: initializeCommand created the config bind source
+        run: |
+          # The build above starting at all is most of the proof — `--mount`
+          # refuses a missing bind source, so a broken initializeCommand fails
+          # the previous step outright. This turns "the container started" into
+          # a named assertion about the path (docs/gotchas.md #12).
+          test -d "$HOME/.claude-containers/ci/sample" \
+            || { echo "initializeCommand did not create the config dir" >&2; exit 1; }

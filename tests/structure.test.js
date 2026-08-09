@@ -258,6 +258,26 @@ test('the Claude config mount, CLAUDE_CONFIG_DIR and remoteUser agree', () => {
   assert.ok(mount.includes(`target=${home}/.claude`), 'mount target must be the remote user real HOME/.claude');
 });
 
+test('initializeCommand creates exactly the Claude config mount source', () => {
+  // The hook and the mount are two copies of one path, in one file, with
+  // nothing checking they agree. If they drift, the hook creates a directory
+  // nobody mounts and `devcontainer up` still dies on a missing bind source —
+  // gotchas #12, with the fix apparently in place. Assert on every variant,
+  // since an overlay fragment could add a mounts entry or overwrite the hook.
+  for (const overlays of [[], OVERLAYS]) {
+    const out = tmpdir();
+    build({ overlays, out });
+    const cfg = JSON.parse(fs.readFileSync(path.join(out, '.devcontainer/devcontainer.json'), 'utf8'));
+
+    assert.ok(Array.isArray(cfg.initializeCommand), 'array form: exec without a shell, so spaces in $HOME are safe');
+    assert.deepEqual(cfg.initializeCommand.slice(0, 2), ['mkdir', '-p'], 'must be idempotent — it runs on every start, not just create');
+
+    const configMount = cfg.mounts.find((m) => m.includes('/.claude,'));
+    const source = /source=([^,]+),/.exec(configMount)[1];
+    assert.equal(cfg.initializeCommand[2], source, 'initializeCommand path and mount source must be byte-identical');
+  }
+});
+
 test('postCreate.sh runs the postCreate.d snippets', () => {
   const src = fs.readFileSync(path.join(ROOT, 'base/postCreate.sh'), 'utf8');
   assert.match(src, /postCreate\.d/);

@@ -167,16 +167,39 @@ lands in scrollback and screen shares.
 
 ---
 
-## 12. A missing bind-mount source becomes an empty root-owned directory
+## 12. A missing bind-mount source: `-v` invents it, `--mount` refuses
 
-**Symptom:** a mounted sibling repo, or the Claude config dir, is empty and
-unwritable. Nothing errored.
+**Symptom:** the image builds to completion, and then the container never
+starts:
 
-**Cause:** Docker creates a missing bind source rather than failing.
+```
+docker: Error response from daemon: invalid mount config for type "bind":
+bind source path does not exist: /Users/you/.claude-containers/acme/jenga
+```
 
-**Where:** `base/postCreate.d/10-claude-config-dir.sh` chowns the config dir and
-warns if it's absent; `overlays/sibling-repos` documents the pre-clone step.
-The `mkdir -p` on the host is in SETUP.md's manual steps for a reason.
+**Cause:** the two Docker mount flags disagree about a source that isn't there.
+`-v /host:/ctr` creates it — an empty, root-owned directory, no error. `--mount
+type=bind,source=…` refuses and fails the run. The devcontainer CLI emits
+`--mount` (`generateMountCommand` in `devcontainers/cli`), so the hard failure
+is what you get. The exception is the `wslc` CLI variant, which rewrites mounts
+to `-v` and therefore lands you in the silent-empty-directory case instead.
+
+Failing loudly is the better half of this, but it fails *late*: everything
+expensive — image pull, feature installs — has already run by then, so it reads
+like a broken image rather than a missing directory on your host.
+
+**Where:** base declares `initializeCommand: ["mkdir","-p", <config dir>]`,
+which is the only hook that runs on the host before creation (#13), so the
+config dir is never the missing source — on any host where that array can be
+exec'd, which excludes native Windows (see the caveat on the key itself).
+`base/postCreate.d/10-claude-config-dir.sh` still chowns, for a directory some
+earlier run left root-owned.
+
+**Where it must NOT be applied:** `overlays/sibling-repos` deliberately does not
+`mkdir` its source. Creating an empty directory where a clone belongs
+manufactures by hand exactly the failure `-v` causes — a dependency that is
+present and empty, which surfaces as broken project behaviour far from its
+cause. A missing sibling should fail, loudly, saying what to clone.
 
 ---
 
@@ -184,6 +207,7 @@ The `mkdir -p` on the host is in SETUP.md's manual steps for a reason.
 
 | Hook | When | Use for |
 | --- | --- | --- |
+| `initializeCommand` | **on the host**, before the container is created | host-side prerequisites: creating or asserting bind-mount sources |
 | `onCreateCommand` | once, earliest, before user config | rarely needed here |
 | `updateContentCommand` | on create and on prebuild content updates | dependency install in prebuild setups |
 | `postCreateCommand` | once after create | installs, one-time config |
@@ -192,6 +216,13 @@ The `mkdir -p` on the host is in SETUP.md's manual steps for a reason.
 
 Putting a start-scoped thing in `postCreate` produces the nastiest class of bug
 in this list, because it works right up until the first restart.
+
+`initializeCommand` is the odd one out: it is the only row that does not run
+inside the container, and the only one available before the container exists.
+Anything the *creation* depends on has to live there or it is prose in a setup
+document instead of configuration — which is how #12 stayed a manual step here
+for as long as it did. It also runs on every `up`, not only on create, so
+whatever it does must be idempotent.
 
 ---
 

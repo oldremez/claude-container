@@ -6,11 +6,19 @@ workspace root.
 
 ## The two things that go wrong
 
-**1. A missing source directory silently becomes an empty one.** Docker creates
-the bind source if it doesn't exist — root-owned and empty. Nothing errors; the
-project just behaves as if the dependency has no content. Clone the sibling on
-the host before the first `devcontainer up`, and if a project mysteriously sees
-no data, check `ls -la` on the mount target first.
+**1. A missing source directory stops the container from starting.** The
+devcontainer CLI mounts with `--mount`, which refuses to create a source that
+isn't there: `bind source path does not exist`, raised at start, after the image
+has finished building. Clone the sibling on the host before the first
+`devcontainer up`.
+
+Do not answer that error with `mkdir`. Base creates its own Claude config
+directory that way — via `initializeCommand` — because an empty config dir is
+exactly the correct initial state. A sibling repo is the opposite: an empty
+directory in place of a checkout converts a precise start-time error into a
+dependency that is present and has no content, and the project then misbehaves
+somewhere far away from the cause. If a mounted sibling looks wrong, `ls -la`
+the mount target first. See [gotchas #12](../../docs/gotchas.md).
 
 **2. The host path in `.env` is wrong inside the container.** Rather than
 maintaining a second env file, set the container path in `containerEnv`:

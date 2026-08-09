@@ -27,8 +27,8 @@ check "git is on PATH" command -v git
 # --- what postCreate was supposed to have done ------------------------------
 if [ -d "$HOME/.claude" ]; then
   ok "config dir $HOME/.claude exists"
-  # Writable by us, not root-owned. This is the failure mode where the host
-  # bind source didn't exist and Docker created it root-owned.
+  # Writable by us, not root-owned — the state a config dir is left in by an
+  # earlier root container, or by a `-v` mount that invented it (gotchas #12).
   if [ -w "$HOME/.claude" ]; then ok "config dir is writable"; else fail "config dir is not writable by $(whoami)"; fi
 else
   fail "config dir $HOME/.claude is missing"

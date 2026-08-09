@@ -14,7 +14,7 @@
     { "name": "{{SIBLING_ENV_VAR}}", "prompt": "Env var the project uses to locate it (delete the containerEnv block if there is none)", "example": "JENGA_DATA_DIR" }
   ],
   "manualSteps": [
-    "Clone the sibling repo on the host BEFORE the first `devcontainer up` — Docker creates a missing bind source as an empty root-owned directory instead of failing.",
+    "Clone the sibling repo on the host BEFORE the first `devcontainer up`. The devcontainer CLI mounts with `--mount`, which refuses to create a missing source: the container fails to start with `bind source path does not exist`, after the image has already built. Do NOT satisfy that error with `mkdir` — an empty directory where a clone belongs is a worse failure than the one you just fixed (gotchas #12).",
     "Repeat the mounts entry for each additional sibling."
   ]
 }
