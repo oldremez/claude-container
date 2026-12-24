@@ -121,6 +121,24 @@ fact is a trap for the next reader.
 A `build` failure that `checks` didn't catch usually means a claim was made in
 prose but never asserted anywhere. Add the assertion as part of the fix.
 
+### Known problem: `npm run lint:sh` always fails
+
+**Symptom:** a wall of SC1054/SC1056/SC1083 errors, on a clean checkout.
+
+**Cause:** the script lints the raw templates, and a placeholder in command
+position (`{{UV_PREWARM_COMMANDS}}`) is not parseable shell. CI does not use
+this script; it lints the assembled output, where placeholders are resolved.
+
+Until the script is fixed, do not read its failure as a problem with your
+change. Run what CI runs:
+
+```bash
+node tests/build-variant.js --out /tmp/v-all \
+  --overlays "$(node tests/build-variant.js --list | awk '{print $1}' | paste -sd, -)"
+shellcheck -e SC1091,SC2148 \
+  $(find /tmp/v-all -name '*.sh' -o -name 'prepare-commit-msg') tests/smoke.sh
+```
+
 ## Things deliberately NOT here
 
 - **A `bin/apply.sh` installer.** Setup is an interview, not a copy: the right

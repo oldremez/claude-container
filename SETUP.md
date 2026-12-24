@@ -120,6 +120,12 @@ out with no explanation:
 mv ~/claude-configs ~/.claude-containers
 ```
 
+That command is only correct when `~/.claude-containers` does **not** exist. If
+both directories exist, `mv` nests the old one inside the new one and exits 0
+(gotchas #28). Check with `ls -d ~/.claude-containers`; if it is there, do not
+offer the command above. List both directories and agree with the user on a
+per-entry move instead.
+
 Ask before running it, and leave any config dir belonging to a *different* repo
 alone — this is one move of a shared directory, not a per-repo step.
 
@@ -251,7 +257,8 @@ Output, in this order:
    - clone any sibling repos (the Claude config directory is *not* on this list:
      `initializeCommand` creates it on the host at `up` time);
    - `mv ~/claude-configs ~/.claude-containers` if they were on the old
-     convention and have not moved it yet;
+     convention, have not moved it yet, and `~/.claude-containers` does not
+     already exist (gotchas #28);
    - export any host secrets;
    - rebuild/reopen the container.
 4. **First steps after launch:**

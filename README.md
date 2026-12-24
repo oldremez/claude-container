@@ -36,6 +36,11 @@ container:
 mv ~/claude-configs ~/.claude-containers
 ```
 
+**Only run that if `~/.claude-containers` does not exist yet.** If it does, `mv`
+nests the old directory inside it instead of merging the two, and still exits 0
+([gotchas #28](docs/gotchas.md)). In that case move the entries across one at a
+time, checking each destination is free first.
+
 Then update the mount `source=` and the `initializeCommand` path in each
 existing `.devcontainer/devcontainer.json` — they must stay identical — and
 rebuild. Containers already built against the old path keep working until you

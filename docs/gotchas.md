@@ -386,3 +386,24 @@ not this. It survives rebuilds only because `~/.claude` is bind-mounted — that
 is the whole reason the mount is in `base/` and not an overlay. Its corollary:
 a headless/CI container needs `ANTHROPIC_API_KEY` (or a token from
 `claude setup-token`) instead, since nobody is there to complete the flow.
+
+---
+
+## 28. `mv old new` nests when `new` already exists
+
+**Symptom:** you ran the documented `mv ~/claude-configs ~/.claude-containers`,
+it succeeded, and the container is still logged out once its mount points at the
+new location.
+
+**Cause:** `mv` onto an existing directory moves the source *inside* it. The
+result is `~/.claude-containers/claude-configs/<org>/<repo>`, a path no mount
+references, and the exit code is 0. Setting up any container with the current
+template creates `~/.claude-containers`, because `initializeCommand` runs
+`mkdir -p` (#12), so anyone who does that before migrating hits this.
+
+**Recovery:** nothing is lost. The old tree is intact one level too deep; move
+its entries up individually. Where a destination already exists, look at both
+before choosing: each may hold its own live login and history.
+
+**Where:** not handled automatically. The migration notes in `README.md` and
+`SETUP.md` state the precondition; nothing checks it for you.

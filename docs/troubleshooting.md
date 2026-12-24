@@ -8,6 +8,7 @@ For a container that already exists and is misbehaving. Each row points at the
 | Symptom | Likely cause | See |
 | --- | --- | --- |
 | Logged out after every rebuild | `~/.claude` isn't mounted, or the config dir moved (old `~/claude-configs` vs `~/.claude-containers`) and the new one is a fresh, unauthenticated directory | #4, #12 |
+| Logged out after running the `~/claude-configs` migration | `~/.claude-containers` already existed, so `mv` nested the old directory at `~/.claude-containers/claude-configs` | #28 |
 | Logged in, but prompt history and trust reset every rebuild | `CLAUDE_CONFIG_DIR` unset — `.claude.json` is landing beside the mount, not in it | #2 |
 | Everything vanished after a Docker/colima settings change | config was on a named volume, not a host bind | #4 |
 | Interactive session authenticated, spawned subprocess isn't | mount target isn't the real `$HOME/.claude` | #3 |
