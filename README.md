@@ -6,20 +6,37 @@ persistent auth and history, permission prompts off, optional egress firewall,
 AI-drafted commit messages, and the two dozen small traps that make each of
 those fail silently.
 
-It is a **base layer plus opt-in overlays**, applied by an agent that
-interviews you first.
+It is a **base layer, a workspace type and opt-in overlays**, applied by an agent
+that interviews you first.
 
 ## Use it
 
-From the repo you want to containerize:
+No agent has to run on your machine. This repo's own dev container is the workshop:
 
-> "Set up a dev container for this repo based on the template at
-> https://github.com/oldremez/claude-container. Follow its `SETUP.md`."
+1. Clone this repo, open it in VS Code, and choose "Reopen in Container".
+2. Create an empty private repo for your configs, and clone it on your machine.
+3. Ask the agent in the container:
 
-The agent clones the template somewhere outside the target repo, surveys the repo, asks what it can't infer, assembles
-`.devcontainer/`, validates the result, and reports what's left for you to do
-by hand. [SETUP.md](SETUP.md) is the whole contract — it is written to be
-executed, not skimmed.
+   > "Set up a dev container for https://github.com/acme/jenga, following SETUP.md.
+   > Configs go to `<your configs repo>`."
+
+4. Review what it pushed. `devcontainer.json` runs on your machine before any
+   container exists, so read `initializeCommand`, `mounts` and `runArgs`.
+5. Pull, open `github.com/acme/jenga` from the configs repo in VS Code, and choose
+   "Reopen in Container". The project is cloned inside.
+
+The same agent brings an existing config up to date, or lists which ones have fallen
+behind. [SETUP.md](SETUP.md) is the whole contract — it is written to be executed,
+not skimmed.
+
+## Where the project's files live
+
+| | [`workspaces/volume`](workspaces/volume/) (default) | [`workspaces/bind`](workspaces/bind/) |
+| --- | --- | --- |
+| Project files | in a Docker volume, cloned by the container | in a folder on the host |
+| Host can execute what the agent writes | no | yes, partly prevented |
+| Unpushed work survives losing the Docker VM's data | **no** | yes |
+| Config lives in | a separate configs repo | the project |
 
 ## Migrating from `~/claude-configs`
 
@@ -52,6 +69,7 @@ do; nothing is deleted by the rename.
 SETUP.md              THE prompt template. Point an agent here.
 CLAUDE.md             Instructions for maintaining THIS repo (not for using the template).
 base/                 What every assembled container gets. See base/README.md.
+workspaces/<type>/    volume or bind: where the project's files live. Exactly one is chosen.
 overlays/<id>/
   overlay.json        Manifest: the question to ask, files to copy, fragment to merge
   devcontainer.fragment.json   Merged into devcontainer.json
@@ -70,12 +88,12 @@ the host by `initializeCommand` before the container exists;
 `CLAUDE_CONFIG_DIR` set so `.claude.json` lands inside it; the workspace trust
 dialog pre-accepted; bypass-permissions wired in **both** places it has to be;
 a pinned `workspaceFolder`; non-root user with UID remapping; no capabilities and
-no working `sudo`; `.devcontainer/` and `.git/hooks` read-only; `--init`; and a
+no working `sudo`; the config read-only at `/opt/devcontainer`; `--init`; and a
 `postCreate.d/` runner overlays extend by dropping in a file.
 
 Two of those will surprise you. System packages can only be installed at build
-time ([gotchas #31](docs/gotchas.md)), and `.devcontainer/` can only be edited
-from the host ([#29](docs/gotchas.md)).
+time ([gotchas #31](docs/gotchas.md)), and the container cannot edit its own
+config ([#29](docs/gotchas.md)).
 
 Details and rationale: [base/README.md](base/README.md).
 
@@ -85,9 +103,10 @@ Details and rationale: [base/README.md](base/README.md).
 | --- | --- | --- |
 | [`firewall`](overlays/firewall/) | Default-deny egress with an allowlist, applied on every start | no |
 | [`git-ai-commit`](overlays/git-ai-commit/) | `prepare-commit-msg` hook that drafts messages from the staged diff | **yes** |
-| [`sibling-repos`](overlays/sibling-repos/) | Mount a neighbouring repo the project depends on | no |
+| [`sibling-repos`](overlays/sibling-repos/) | Mount a neighbouring repo the project depends on (`bind` only) | no |
 | [`persist-caches`](overlays/persist-caches/) | Shell history + package cache across rebuilds | **yes** |
 | [`mcp-servers`](overlays/mcp-servers/) | Project MCP servers, actually *enabled* | no |
+| [`project-files`](overlays/project-files/) | Keep `.env` and other untracked files on the host, linked into the project (`volume` only) | no |
 | [`host-secrets`](overlays/host-secrets/) | Forward host env vars without committing them | no |
 | [`uv-python`](overlays/uv-python/) | `uv`/`uvx` toolchain, with a pre-warm step | no |
 | [`browser-testing`](overlays/browser-testing/) | Headless browser so the agent can run e2e tests | no |
@@ -100,7 +119,8 @@ Details and rationale: [base/README.md](base/README.md).
 justify every `ls`.** Bypass-permissions is on by default. That position is
 only honest if the container is actually bounded — which is why base mounts a
 *separate* `~/.claude` rather than your host one, why the firewall overlay
-exists, why there is no Docker overlay ([#24](docs/gotchas.md)), and why [docs/gotchas.md](docs/gotchas.md) says plainly which controls
+exists, why the project lives in a volume by default ([#30](docs/gotchas.md)), why there is
+no Docker overlay ([#24](docs/gotchas.md)), and why [docs/gotchas.md](docs/gotchas.md) says plainly which controls
 stop being meaningful the moment you mount your home directory or hand over the
 host Docker socket.
 

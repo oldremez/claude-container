@@ -1,0 +1,18 @@
+{
+  "id": "volume",
+  "title": "Project cloned into a Docker volume",
+  "files": [
+    { "from": "features/workspace-volume/devcontainer-feature.json", "to": ".devcontainer/features/workspace-volume/devcontainer-feature.json", "mode": "0644" },
+    { "from": "features/workspace-volume/install.sh", "to": ".devcontainer/features/workspace-volume/install.sh", "mode": "0755" }
+  ],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/15-clone-repo.sh"],
+  "placeholders": [
+    { "name": "{{CLONE_URL}}", "prompt": "URL to clone from. HTTPS for a public repo, SSH for a private one (see README)", "example": "https://github.com/acme/jenga.git" },
+    { "name": "{{PUSH_URL}}", "prompt": "URL to push to, over SSH", "example": "git@github.com:acme/jenga.git" }
+  ],
+  "manualSteps": [
+    "Open the folder that contains the .devcontainer/, not a clone of the project.",
+    "Push often: unpushed work exists only in the volume (gotchas #33)."
+  ]
+}

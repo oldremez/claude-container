@@ -19,6 +19,11 @@ So: irreplaceable data goes on a host bind and eats the performance cost.
 Regenerable data goes on a fast volume and accepts the risk. Don't "simplify"
 by making them the same type.
 
+With a volume workspace and **pnpm**, drop the package cache volume and keep the
+history one. pnpm hard-links from its store into `node_modules`, which only works on
+one filesystem; left alone, it is expected to put the store in `/workspaces`, on the
+same volume as the project.
+
 ## The ownership gotcha
 
 A named volume mounted over a directory that does not exist in the image comes up

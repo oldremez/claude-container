@@ -22,23 +22,24 @@ carries a later fix to the copies that already exist.
 - Every assembled config has a `template.json` with the template commit, overlays
   and answers, so that an update does not have to guess what was customised.
 
-**On trial: volume mode.** The project is cloned into a Docker volume and the
-opened folder holds only the config. The host never sees files the agent wrote,
-which settles the git hooks question below for every repo that moves. The cost is
-that unpushed work exists only in the volume.
+**Done:** volume workspaces. Tried on one external repo, then moved into the
+template as `workspaces/volume`, the default. `SETUP.md` describes setup, update and
+audit from this container.
 
 **Next:**
 
-1. Open the trial config and see whether it builds and works in VS Code.
-2. If it does, add the mode to `base/` and `SETUP.md`, with tests. `SETUP.md` still
-   assumes an agent started inside the target repo on the host.
-3. Write the "set up", "update" and "audit" procedures, and generate
-   `template.json`.
-4. Decide where the config of an own repo lives once its code is in a volume. Kept
-   in the project, it sits in a volume the agent can write to, and it is unclear
-   which copy VS Code reads on a rebuild. Kept in the configs repo, own and external
-   repos work the same way. The second looks simpler.
-5. Move one own repo built from the old template, then the rest.
+1. Update the trial config to the template's version. It was assembled by hand, so
+   its paths and `template.json` differ slightly. Add `project-files` to it, and
+   record whether a dev server notices an `.env` edit made on the host.
+2. Set up one private repo, and record whether the clone works during creation
+   (`workspaces/volume/README.md`, marked unverified).
+3. Move one own repo from `bind` to `volume`, then the rest. To confirm: own
+   repos then keep their config in the configs repo too, like external ones. The
+   earlier decision was to commit it in the project, but with a volume the host has no
+   checkout of the project to open.
+4. This repo's own `.devcontainer/` is still an older `bind` assembly, with
+   `.githooks/` in the project. Update it from the host, or move it to a volume as
+   well. In that case the workshop would stop sharing any project files with the host.
 
 ## Decide what to do about git hooks everywhere
 

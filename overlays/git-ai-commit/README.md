@@ -1,6 +1,6 @@
 # git-ai-commit — commit messages drafted from the staged diff
 
-Installs a tracked `.githooks/prepare-commit-msg` that pipes the staged diff to
+Ships a `prepare-commit-msg` hook with the config that pipes the staged diff to
 `claude -p` and prefills the commit message. You edit or accept it in the
 editor; nothing to ask for, nothing to paste.
 
@@ -38,15 +38,20 @@ doesn't describe a change it never saw.
 
 ## Only in the container
 
-`core.hooksPath` is set in the container's `~/.config/git/config`, not in
-`.git/config`. The repo's config is shared with the host, and setting it there
-made host git execute `.githooks/`, which the agent can write to
-([gotchas #30](../../docs/gotchas.md)). So commits made on the host are not
-drafted. In a checkout set up with an earlier version, remove the old value:
-`git config --local --unset core.hooksPath`.
+The hook runs from `/opt/devcontainer/githooks`, which is read-only, and
+`core.hooksPath` is set in the container's `~/.config/git/config`. Nothing is added
+to the project or to its `.git/config`, so commits made on the host are not drafted.
+
+Earlier versions put the hook in the project's `.githooks/` and the setting in
+`.git/config`, which made host git execute a directory the agent can write to
+([gotchas #30](../../docs/gotchas.md)). When updating such a repo, delete
+`.githooks/prepare-commit-msg` and run
+`git config --local --unset core.hooksPath` on the host.
 
 If the repo already sets its own `core.hooksPath` (husky does), or your host's
-`~/.gitconfig` does, that value wins and this hook does not run.
+`~/.gitconfig` does, that value wins and this hook does not run. The other way round is worse, because it is silent:
+hooks installed into `.git/hooks` (lefthook, pre-commit) **stop running** while this
+overlay is on. Do not combine it with a hook manager.
 
 ## Signing
 

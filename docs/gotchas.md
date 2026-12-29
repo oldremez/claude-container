@@ -17,8 +17,9 @@ only because of the first one.
 | --- | --- | --- |
 | The project is | a folder on the host, shared with the container | cloned into a Docker volume; the host has no copy |
 | You open in VS Code | the project folder | a folder holding only the config |
-| Status | what `base/` assembles | on trial, assembled by hand; see `TODO.md` |
-| Host executes agent-written files (#29, #30) | possible, only partly prevented | no path for it: the host never sees them |
+| In the template | `workspaces/bind` | `workspaces/volume`, the default |
+| Host executes agent-written files (#29, #30) | possible, only partly prevented | no path for it: the host never sees them. `project-files` opens a narrow one (#36) |
+| Untracked files such as `.env` (#36) | already there | not in the clone |
 | Host-built `node_modules` (#17), foreign ownership (#18), missing or root-owned source (#12) | apply | do not apply to the project; #12 still applies to the Claude config mount |
 | Unpushed work after losing the Docker VM's data (#33) | safe on the host | **gone** |
 | Host tools (Finder, another editor, host git) | work | do not see the project |
@@ -329,7 +330,7 @@ For heavier stacks, consider a named volume over `node_modules/` as well.
   rate limits), not for git itself.
 
 **Where:** `base/postCreate.d/40-git.sh` sets `safe.directory`.
-`.devcontainer/git-doctor.sh` reports on identity, signing and the agent.
+`/opt/devcontainer/git-doctor.sh` reports on identity, signing and the agent.
 
 ---
 
@@ -493,12 +494,13 @@ and the workspace is a writable bind mount. `mounts` and `runArgs` in the same
 file are as bad: they can mount your home directory or ask for `--privileged` on
 the next rebuild.
 
-**Where:** base mounts `.devcontainer/` a second time, read-only, on top of the
-workspace. Being a mount point, it also cannot be renamed away and replaced:
-that fails with "Device or resource busy".
+**Where:** base mounts the config read-only at `/opt/devcontainer`, and everything
+runs from there. `workspaces/bind` also mounts it read-only over the workspace's own
+`.devcontainer/`. Being a mount point, that cannot be renamed away and replaced: it
+fails with "Device or resource busy".
 
-**What it costs:** `.devcontainer/` can only be changed from the host. In the
-container an edit fails with "Read-only file system", and so does a `git
+**What it costs with a bind mount:** `.devcontainer/` can only be changed from the
+host. In the container an edit fails with "Read-only file system", and so does a `git
 checkout`, `git pull` or `git stash` that touches those files. Do that operation
 on the host. An agent that maintains configs works on a separate clone inside its
 own container and pushes the result; it does not need the host, or this mount.
@@ -538,14 +540,15 @@ trusted configuration. Each of these was checked with git 2.56:
 An editor that runs git in the background triggers the `git status` case without
 you typing anything.
 
-**Where:** base mounts `.git/hooks` read-only. **That blocks the first row only.**
+**Where:** `workspaces/bind` mounts `.git/hooks` read-only. **That blocks the first row only.**
 It stops hooks from being installed there by accident or by a simple attack, not
 by one aimed at git. Making all of `.git/` read-only would close the rest, and
 would also stop the agent from committing.
 
 `overlays/git-ai-commit` used to write `core.hooksPath=.githooks` into
 `.git/config`, which made host git execute an agent-writable directory. It now
-writes to `~/.config/git/config` in the container (#32). A checkout set up before that change
+writes to `~/.config/git/config` in the container (#32), and the hook itself ships in
+the read-only config. A checkout set up before that change
 still has the old value: run `git config --local --unset core.hooksPath` on the
 host.
 
@@ -592,7 +595,8 @@ Docker copies the ownership only into an **empty** volume, so correcting the ima
 later does not repair a volume that already has content.
 
 **Where:** `overlays/browser-testing/features/browser-deps`,
-`overlays/persist-caches/features/cache-dirs`.
+`overlays/persist-caches/features/cache-dirs`,
+`workspaces/volume/features/workspace-volume`.
 
 ---
 
@@ -634,7 +638,7 @@ what the developer's configuration asks for, and hides the cause.
 the key, `user.signingkey` has to mean something in the container (the public key
 itself as `key::ssh-ed25519 …`, not a host path), and `gpg.ssh.program` must not
 point at a host binary. VS Code copies the allowed signers file as well.
-`.devcontainer/git-doctor.sh` checks all of it without requesting a signature.
+`/opt/devcontainer/git-doctor.sh` checks all of it without requesting a signature.
 
 ---
 
@@ -662,8 +666,9 @@ git status --short; git stash list; git log --branches --not --remotes --oneline
 same name share one checkout, silently. Include the owner, not just the project:
 `<owner>-<repo>-workspaces`.
 
-**Where:** not in `base/` yet. The trial config clones only if the volume has no
-checkout, and never fetches or resets one that is there.
+**Where:** `workspaces/volume/postCreate.d/15-clone-repo.sh` clones only into an empty
+directory, and never fetches or resets a checkout that is there. Nothing backs the
+volume up for you.
 
 ---
 
@@ -717,5 +722,33 @@ or push, use a timeout, and stop after a failed attempt. A retry loop trains the
 person to approve prompts without reading them, and that prompt is the only thing
 between the container and your GitHub account.
 
-**Where:** `.devcontainer/git-doctor.sh` distinguishes a missing, unreachable,
+**Where:** `/opt/devcontainer/git-doctor.sh` distinguishes a missing, unreachable,
 empty and working agent.
+
+---
+
+## 36. A volume workspace has no `.env`, and sharing one opens a way back to the host
+
+**Symptom:** the project worked in a bind-mounted container, and in a volume one it
+starts without its configuration. Or `.env` was mounted into the container by itself,
+and now saving it fails with "Device or resource busy", or an edit on the host never
+shows up inside.
+
+**Cause:** a clone has only what git tracks. As for the mount: a bind mount of a
+single file is bound to that file, not to its name. Many tools save by writing a new
+file and renaming it over the old one. In the container that rename is refused; on
+the host it succeeds, and the container keeps the old file.
+
+**What to do:** mount a directory and link the files from it.
+
+**What it opens:** the directory is writable from the container, so the agent can put
+anything there, including a git repository. A repository's config can name a command
+(`core.fsmonitor`) that git runs on a plain `git status`. Checked with git: `git
+status` in the *enclosing* repo runs nothing as long as the directory is ignored; in
+the directory itself it runs the command. You do not have to type it: shell prompts
+do, and VS Code by default looks for repositories in subfolders and around open files.
+
+**Where:** `overlays/project-files` mounts `files/` and links from it. It ignores the
+directory in a `.gitignore` the container cannot write to, and turns VS Code's git off
+for the config folder's window. The rest is a rule for the person: do not work inside
+`files/` on the host.

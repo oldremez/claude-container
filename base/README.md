@@ -1,7 +1,9 @@
 # base/ — the layer every assembled devcontainer starts from
 
 Copy this directory to the target repo's `.devcontainer/`, resolve the
-placeholders, then merge in whichever overlays the user chose.
+placeholders, then merge in one workspace type (`../workspaces/`) and whichever
+overlays the user chose. Base alone is not a complete config: it has no
+`workspaceMount`.
 
 ```
 base/
@@ -26,11 +28,10 @@ base/
 | `CLAUDE_CONFIG_DIR` set to that same path | Relocates `.claude.json` *into* the mount. Unset, it lands in `$HOME` and prompt/trust state is lost on rebuild anyway — the mount alone is not enough. |
 | Trust pre-accept | An untrusted workspace drops project-scoped permissions silently; an unattended agent then blocks on a dialog. |
 | `bypassPermissions` (VS Code settings + shell alias) | The container is the boundary. Needs *both* halves — see below. |
-| Pinned `workspaceFolder` / `workspaceMount` | The trust entry and all project-scoped settings are keyed by absolute path. |
+| Pinned `workspaceFolder` | The trust entry and all project-scoped settings are keyed by absolute path. |
 | `remoteUser` non-root + `updateRemoteUserUID` | Root breaks `bypassPermissions` and leaves root-owned files on host bind mounts. |
 | `--cap-drop=ALL` + `no-new-privileges` | Bypass-permissions is only defensible if the container holds. Without these, the image's passwordless sudo gives any process root (gotchas #26). Costs you `apt-get` after build (gotchas #31). |
-| Read-only `.devcontainer/` | It contains `initializeCommand`, which runs on the host. Costs you editing it from inside (gotchas #29). |
-| Read-only `.git/hooks` | Host git executes it. Partial: `.git/config` stays writable and can redirect hooks (gotchas #30). |
+| Config mounted read-only at `/opt/devcontainer` | It contains `initializeCommand`, which runs on the host, so the agent must not write it (gotchas #29). A fixed path lets scripts and hooks run from it with either workspace type. |
 | `--init` | Agents spawn many short-lived children; without an init they pile up as zombies. |
 
 ## Git identity and signing
@@ -54,7 +55,7 @@ there. The template cannot set them for you.
 
 | Range | Owner |
 | --- | --- |
-| `10`–`59` | base |
+| `10`–`59` | base, and the workspace type |
 | `60`–`89` | overlays (each overlay ships its own numbered file) |
 | `90`–`99` | project-specific, added by hand after setup |
 
@@ -86,5 +87,6 @@ Resolved during setup; `tests/structure.test.js` fails on any that survive.
 | `{{BASE_IMAGE}}` | `mcr.microsoft.com/devcontainers/javascript-node:24-bookworm` |
 | `{{REMOTE_USER}}` | `node`, `vscode` |
 | `{{CLAUDE_CONFIG_HOST_DIR}}` | `${localEnv:HOME}/.claude-containers/acme/jenga` |
+| `{{VOLUME_PREFIX}}` | `acme-jenga`: owner and repo, lowercase. Prefix of every named volume; must be unique on the machine |
 | `{{FORWARD_PORTS}}` | `3000, 5432` (or empty) |
 | `{{PROJECT_INSTALL_CMD}}` | `npm ci` |

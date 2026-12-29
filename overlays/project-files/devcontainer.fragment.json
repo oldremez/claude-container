@@ -1,0 +1,23 @@
+{
+  // Creates the folder on the host, for the reason given in base: a missing bind
+  // source stops the container from starting (gotchas #12). An empty folder is a
+  // valid state here, unlike for a sibling repo.
+  "initializeCommand": ["${localWorkspaceFolder}/files"],
+
+  "mounts": [
+    // The whole folder, not one mount per file. A new file then needs no rebuild, and
+    // editors that save by replacing the file keep working: on a single-file mount
+    // that fails, or leaves the container with the old contents (gotchas #36).
+    //
+    // WRITABLE on purpose, so that values can be changed from inside. It is the
+    // only host directory besides the Claude config that the agent can write to.
+    // Treat it as data, and never run git or anything else inside it on the host.
+    "source=${localWorkspaceFolder}/files,target=/opt/project-files,type=bind"
+  ],
+
+  // Every start, to pick up files added while the container was stopped. An object,
+  // so that it merges with another overlay's command instead of replacing it.
+  "postStartCommand": {
+    "project-files": "/opt/devcontainer/link-files.sh"
+  }
+}

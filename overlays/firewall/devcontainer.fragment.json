@@ -36,7 +36,12 @@
   //
   // Absolute, to match the path in the sudoers entry literally: that entry is
   // the only thing this user may run as root.
-  "postStartCommand": "sudo -n ${containerWorkspaceFolder}/.devcontainer/firewall/init-firewall.sh",
+  //
+  // An object, so that it merges with another overlay's command. Two strings would
+  // not: the later overlay would win and the firewall would silently never start.
+  "postStartCommand": {
+    "firewall": "sudo -n /opt/devcontainer/firewall/init-firewall.sh"
+  },
 
   "containerEnv": {
     // Read by nothing in the template — present so `env | grep FIREWALL` in a

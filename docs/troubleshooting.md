@@ -51,9 +51,13 @@ For a container that already exists and is misbehaving. Each row points at the
 | `git` says "detected dubious ownership" | uid mismatch on a bind-mounted repo; needs `safe.directory` | #18 |
 | `git commit` fails with "Author identity unknown" | something created `~/.gitconfig` before VS Code could copy the host's, or the container predates the host config. Rebuild; do not set an identity by hand | #32 |
 | Host git config changes do not show up in the container | the copy happens once per container; rebuild | #32 |
-| Commit fails while signing: `communication with agent failed`, `No private key found`, "Couldn't find key in agent" | the host's SSH agent (1Password) is closed or locked, or does not offer the signing key; run `.devcontainer/git-doctor.sh` | #35 |
+| Commit fails while signing: `communication with agent failed`, `No private key found`, "Couldn't find key in agent" | the host's SSH agent (1Password) is closed or locked, or does not offer the signing key; run `/opt/devcontainer/git-doctor.sh` | #35 |
 | `git push` or `git commit` hangs with no output | an approval prompt is waiting on the host | #35 |
 | `Permission denied (publickey)` on a repo you have access to | the host's SSH agent is closed or locked; `ssh-add -l` tells | #35 |
+| Creation stops with `could not clone` | private repo and the SSH agent was not available yet; the message says what to run in the terminal | #35, `workspaces/volume` README |
+| `.env` is missing in a volume workspace, or an edit to it does not reach the host | ignored files are not in a clone; or a tool replaced the link with a real file. Run `/opt/devcontainer/link-files.sh`, it reports both | #36, project-files README |
+| The project's own `.devcontainer/` has no effect | expected with a volume workspace: the container comes from the folder you opened | `workspaces/volume` README |
+| lefthook or pre-commit hooks stopped running | `git-ai-commit` redirects `core.hooksPath`; do not combine them | git-ai-commit README |
 | Volume workspace is empty or freshly cloned | the volume was removed, or its name changed in the config | #33 |
 | Commits are unexpectedly unsigned | `commit.gpgsign` did not reach the container | #32 |
 | `git verify-commit`: allowed signers file missing | affects verification only, not signing | #32 |
@@ -83,9 +87,10 @@ grep -c . "$HOME/.claude/.claude.json"   # config file inside the mount?
 alias claude                        # bypass alias installed?
 curl -sSm5 https://example.com      # must fail if the firewall is live
 git config --show-origin core.hooksPath   # hooks wired? and not from .git/config?
-.devcontainer/git-doctor.sh         # identity, signing, SSH agent
+/opt/devcontainer/git-doctor.sh         # identity, signing, SSH agent
 grep -E 'CapBnd|NoNewPrivs' /proc/self/status   # all zeros and 1, except with the firewall
 ```
 
 `tests/smoke.sh` from the template runs a superset of these and prints a
-pass/fail line for each — copy it in and run it.
+pass/fail line for each — copy it in and run it from the workspace folder:
+`smoke.sh [base|firewall] [volume|bind]`.

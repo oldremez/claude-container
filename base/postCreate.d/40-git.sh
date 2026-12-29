@@ -16,7 +16,7 @@
 # override the developer's own settings.
 #
 # No identity check here either: at this point the copy has not happened, so it
-# would warn on every healthy container. Run .devcontainer/git-doctor.sh later.
+# would warn on every healthy container. Run git-doctor.sh later.
 WORKSPACE="${WORKSPACE_FOLDER:-$PWD}"
 GIT_TEMPLATE_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
 

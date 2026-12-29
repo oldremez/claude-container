@@ -1,0 +1,4 @@
+# The project's untracked files, secrets included (project-files overlay). Ignored
+# here and not inside files/, because the container can write there. Git also never
+# looks into an ignored directory, so `git status` in this repo runs nothing from it.
+/files/

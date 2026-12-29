@@ -59,8 +59,8 @@ intermittent hang or timeout, never a clear "blocked" message.
 Mitigations, in order of preference: allowlist the vendor's published CIDR
 ranges instead of a hostname (that's exactly what the `api.github.com/meta`
 import does); restart the container to re-resolve; or re-run
-`sudo "$PWD/.devcontainer/firewall/init-firewall.sh"` from the workspace root.
-The path has to be absolute, to match the sudoers entry.
+`sudo /opt/devcontainer/firewall/init-firewall.sh`. The path has to be exactly this
+one, to match the sudoers entry.
 
 ## Verification is part of the script
 
