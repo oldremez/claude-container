@@ -50,7 +50,7 @@ in both READMEs and add a decision rule to SETUP.md Step 2.
 
 ## Invariants the tests enforce
 
-`node --test tests/` fails if any of these break. Read
+`npm test` fails if any of these break. Read
 `tests/structure.test.js` before changing structure; it's the executable
 version of this section.
 
@@ -76,7 +76,8 @@ version of this section.
    (gotchas #31).
 10. The config is mounted read-only at `/opt/devcontainer` in every variant, and
     scripts run from there. With `volume` the Claude config is the only writable bind
-    mount, plus `/opt/project-files` with the `project-files` overlay. With `bind`, `.devcontainer` and `.git/hooks` are also read-only over the
+    mount, plus `/opt/project-files` and `~/.codex` with the `project-files` and `codex`
+    overlays. With `bind`, `.devcontainer` and `.git/hooks` are also read-only over the
     workspace (gotchas #29, #30).
 11. No shipped script creates `~/.gitconfig` or writes `.git/config`. Template git
     settings go to `~/.config/git/config` (gotchas #30, #32).
@@ -102,7 +103,7 @@ version of this section.
 7. Consider whether it deserves a CI matrix row in `.github/workflows/ci.yml`.
    Build time is not free; add one when the overlay can fail at *build* time
    (features, apt packages, capabilities) rather than only at use time.
-8. `node --test tests/` must pass.
+8. `npm test` must pass.
 
 ## Writing style for this repo
 

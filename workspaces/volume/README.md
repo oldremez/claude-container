@@ -23,6 +23,7 @@ the project.
 github.com/acme/jenga/     the folder you open
   .devcontainer/           the config, in git, read-only in the container
   claude-data/             Claude Code's login, transcripts and history; git-ignored
+  codex-data/              the same for Codex, only with the codex overlay; git-ignored
   files/                   only with the project-files overlay; git-ignored
 ```
 
@@ -70,11 +71,15 @@ inside the container.
 A public repo is cloned over HTTPS, so creating the container needs no
 credentials and causes no approval prompt. Pushes go over SSH and do.
 
-A private repo needs an SSH `{{CLONE_URL}}`, and the host's agent has to approve
-during creation. **Unverified:** whether VS Code already offers the forwarded agent
-to `postCreateCommand` at that point. If it does not, the clone fails with a message
-that says what to run in the terminal, where the agent is known to work. The first
-private repo set up this way will settle it.
+A private repo needs an SSH `{{CLONE_URL}}`, and the host's agent has to approve during
+creation. VS Code offers the forwarded agent to `postCreateCommand` (seen on macOS with
+Colima and 1Password). What goes wrong is the timing: the request comes at the end of a
+long image build, nobody is looking, and after about a minute the clone fails with
+`signing failed … communication with agent failed`. That happened on the first try.
+
+Nothing has to be rebuilt then. Unlock the agent and run the command from the log in the
+container's terminal; it clones and completes the remaining steps. Later rebuilds find
+the checkout in the volume and ask for nothing.
 
 ## The project's own `.devcontainer/`
 

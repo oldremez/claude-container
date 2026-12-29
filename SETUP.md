@@ -86,6 +86,7 @@ Determine, from the repo itself, and state what you found:
 | Ports the project serves on | `server.js`/`main.py`/`docker-compose.yml`, README, `PORT` defaults |
 | Existing `.devcontainer/` | if present, read it — you are merging, not replacing |
 | Existing `.mcp.json`, `.claude/`, `.githooks/`, `.husky/`, `lefthook.yml` | tells you which overlays are already half-configured |
+| Can the project set itself up without a dev container? | setup scripts, a `Dockerfile` for its tools, the CI workflow. If only its `.devcontainer/` knows how, see "When the project needs its own image" in Step 2 |
 | Test command | `package.json` scripts, `Makefile`, CI workflow |
 | Does anything shell out to `docker`, `uvx`, a browser? | grep the source for `docker `, `uvx `, `playwright`, `puppeteer` |
 | Does it read a path outside its own tree? | env vars ending in `_DIR`/`_PATH` in `.env.example`, config files |
@@ -129,6 +130,44 @@ For `volume`, also settle `{{CLONE_URL}}` (HTTPS for a public repo, SSH for a
 private one) and `{{PUSH_URL}}`. `{{VOLUME_PREFIX}}` is `<owner>-<repo>` in
 lowercase; do not ask, but do not shorten it either. Two configs with the same
 prefix share a checkout.
+
+#### When the project needs its own image
+
+The project says how it is built and tested; the dev container only calls that and adds
+the agent and its limits. Usually a published image (question 1) and the install command
+(question 5) are enough. They are not when the project needs system packages, because
+those cannot be installed in the running container (gotchas #31).
+
+If the only description of these tools is the project's `.devcontainer/`, do not move it
+to the configs repo. The project's CI, and anyone without access to that repo, would lose
+the way to build it. Propose this instead, and get a yes, because it changes the project:
+
+1. **In the project:** a plain `Dockerfile` with the tools and nothing about agents, git
+   or editors. No `ENV HOME`: feature installers run as root and would write there. CI
+   builds it and runs the tests in it. Push this first and wait for CI.
+2. **In the config:** `build` instead of `image`, with a `Dockerfile` that starts `FROM`
+   the project's image and adds Node, git and what else the agent needs.
+
+With `bind`, the project's folder is on the host and can be built from directly. With
+`volume` the host has no copy of it, so the config also needs:
+
+- **A host script in `initializeCommand`** that clones the project and builds the image if
+  there is none. Not on every start: that would ask for the SSH key each time. Pipe the
+  files (`git archive | docker build -`) instead of checking them out on the host. Build
+  under a temporary name, and refuse an image with a `devcontainer.metadata` label or
+  `ONBUILD` before giving it the real name (gotchas #38).
+- **A way to notice an old image.** Nothing rebuilds it when the project's `Dockerfile`
+  changes, and the symptom is a tool that is missing or has the wrong version. Have the
+  image keep a copy of the files it was built from. A script in `postAttachCommand`
+  compares them with `origin/main`, tells the user to rebuild, and leaves a mark in a
+  directory the host can see. The host script looks only at whether the mark exists,
+  rebuilds, and removes it. A failed rebuild must not stop a container that has an image.
+  Known limit: a checkout that is behind the image looks the same as an old image, so the
+  first thing to try is `git pull`.
+
+This is not an overlay yet: one project uses it. Creation and the comparison are confirmed
+there on macOS with Colima. The rebuild after a mark, and the refusal, were tested only
+against a fake `docker`.
 
 Do not offer a path under `~/.claude`. That directory is Claude Code's own, and
 it is actively managed — a scheduled cleanup pass, its own `backups/` — under
@@ -179,6 +218,7 @@ For each directory under `overlays/`, read its `overlay.json` and ask the
 | `persist-caches` | shell history + package cache volumes | yes |
 | `mcp-servers` | project MCP servers pre-enabled | no |
 | `project-files` | `.env` and other untracked files, linked in from the host | no; yes if the project reads any |
+| `codex` | OpenAI Codex as a second agent | no; yes if the user has a Codex login |
 | `host-secrets` | forward host env secrets | no |
 | `uv-python` | `uv` / `uvx` tooling | no |
 | `browser-testing` | headless browser for e2e | no |
@@ -208,6 +248,14 @@ Then apply these **decision rules**, and tell the user when one fires:
   Find the paths from `.env.example`, `.gitignore` and the code, and list each path
   with the variable **names** it needs. Never ask for the values, and never create the
   files yourself: `files/` is git-ignored, so they could not reach the user anyway.
+- If `volume` and something on the host opens what the project builds (a slicer, a
+  browser, an office application) → offer `project-files` with that directory in
+  `{{LINKED_DIRS}}`. Otherwise leave it empty.
+- If `codex` is chosen and the user declined bypass-permissions (question 6) → set
+  `approval_policy = "on-request"` in `features/codex/install.sh`, and list it in
+  `localChanges`. Keep `sandbox_mode`: Codex's own sandbox cannot start here.
+- If `codex` and `firewall` are both chosen → add Codex's hosts to the allowlist
+  (`overlays/codex/README.md`).
 - If `volume` and the project uses pnpm → `persist-caches` is still useful for shell
   history, but drop its package cache volume. pnpm's store should sit in
   `/workspaces`, on the project's filesystem, so that it can hard-link.
@@ -322,9 +370,10 @@ you skipped.
     or absent **iff** the firewall overlay was chosen.
 12. `.devcontainer` is mounted at `/opt/devcontainer`, ending in `,readonly`. With
     `bind`, so are `.devcontainer` and `.git/hooks` over the workspace. With
-    `volume`, the only writable bind mounts are the Claude config and, **iff** the
-    `project-files` overlay was chosen, `/opt/project-files`. For
-    both, `git check-ignore claude-data/x files/x` in the config folder must list them.
+    `volume`, the only writable bind mounts are the Claude config and, **iff** their
+    overlays were chosen, `/opt/project-files` and `~/.codex`. For
+    both, `git check-ignore claude-data/x codex-data/x files/x` in the config folder must
+    list them.
 13. Outside the firewall files, nothing in `.devcontainer/` calls `sudo`.
 14. Every `./features/<id>` in `features` exists, with a matching `id` and an
     executable `install.sh`.

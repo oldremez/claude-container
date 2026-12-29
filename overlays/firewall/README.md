@@ -1,5 +1,8 @@
 # firewall — default-deny egress
 
+With the `codex` overlay, add its hosts to `allowed-domains.txt`:
+see [its README](../codex/README.md).
+
 Blocks all outbound traffic except an allowlist. Intended for containers where
 an agent runs with permission prompts disabled.
 

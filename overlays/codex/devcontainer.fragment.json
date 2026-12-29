@@ -1,0 +1,30 @@
+{
+  "features": {
+    // The CLI, and /etc/codex/config.toml with defaults for this container.
+    "./features/codex": {}
+  },
+
+  // Created on the host for the same reason as Claude's directory (gotchas #12).
+  "initializeCommand": ["{{CODEX_CONFIG_HOST_DIR}}"],
+
+  "mounts": [
+    // Codex's login token, history and settings, kept across rebuilds. Writable from
+    // the container, so the rules for Claude's directory hold here too (gotchas #36).
+    "source={{CODEX_CONFIG_HOST_DIR}},target=/home/{{REMOTE_USER}}/.codex,type=bind,consistency=cached"
+  ],
+
+  "containerEnv": {
+    // The default, made explicit so that an image which sets another one cannot move
+    // the login off the mount.
+    "CODEX_HOME": "/home/{{REMOTE_USER}}/.codex"
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        // Brings its own copy of the CLI and reads the same config files.
+        "openai.chatgpt"
+      ]
+    }
+  }
+}

@@ -157,9 +157,30 @@ if [ -d /opt/project-files ]; then
   /opt/devcontainer/link-files.sh >/dev/null 2>&1
   check "a new file is linked" test -L "$WORKSPACE/.smoke-probe"
   check "git does not see the link" git -C "$WORKSPACE" check-ignore -q .smoke-probe
+  # `smoke-build` is the linked directory CI assembles with.
+  if [ -L "$WORKSPACE/smoke-build" ]; then
+    mkdir -p "$WORKSPACE/smoke-build/sub" && echo x > "$WORKSPACE/smoke-build/sub/out"
+    check "build output lands in the shared folder" test -s /opt/project-files/smoke-build/sub/out
+    check "git does not see the linked directory" git -C "$WORKSPACE" check-ignore -q smoke-build
+    rm -rf "$WORKSPACE/smoke-build/sub"
+  else
+    fail "the linked directory is not a link"
+  fi
   rm -f /opt/project-files/.smoke-probe
   /opt/devcontainer/link-files.sh >/dev/null 2>&1
   check "the link of a deleted file is removed" test ! -L "$WORKSPACE/.smoke-probe"
+fi
+
+# --- codex ------------------------------------------------------------------
+if [ -n "${CODEX_HOME:-}" ]; then
+  check "codex starts" codex --version
+  check "codex's directory is writable" test -w "$CODEX_HOME"
+  DOCTOR="$(timeout 60 codex doctor 2>/dev/null)"
+  if grep -q 'approval Never' <<< "$DOCTOR" && grep -Eq 'filesystem sandbox +unrestricted' <<< "$DOCTOR"; then
+    ok "codex runs without its own sandbox and without prompts"
+  else
+    fail "codex did not take its defaults from /etc/codex/config.toml"
+  fi
 fi
 
 # --- cache volumes ----------------------------------------------------------

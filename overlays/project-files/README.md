@@ -14,6 +14,22 @@ github.com/acme/jenga/
 
 The folder is the list. There is nothing to declare per file.
 
+## Build output on the host
+
+The other direction: the project creates files, and an application on the host opens
+them, such as a slicer or a browser. Files that appear in the project are not picked up
+by the scheme above, so directories are linked as a whole. They are declared, in
+`{{LINKED_DIRS}}`: with `build`, the project's `build` is a link to `files/build/`, and
+whatever is written there is on the host at once.
+
+- A directory with tracked files, or one that is not empty, is left alone, with a
+  warning.
+- A tool that deletes and recreates `build` itself, not only its contents, replaces the
+  link with a real directory. The next run of the script reports it.
+- Every read and write crosses to the host, which is slow for many small files. Do not
+  link `node_modules` or a compiler cache.
+- The agent decides what is in there. Open the results, do not execute them.
+
 ## Day to day
 
 | You | Then |
@@ -23,7 +39,7 @@ The folder is the list. There is nothing to declare per file.
 | create a file inside the container | put it in `/opt/project-files/<path>` and run the script. A file created only in the project stays in the volume |
 | delete the volume or rebuild | the files are untouched and are linked again |
 
-Only files are linked, never directories. Symlinks in `files/` are ignored.
+Apart from those directories, only files are linked. Symlinks in `files/` are ignored.
 
 ## What it will not do
 

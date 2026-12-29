@@ -38,15 +38,18 @@ const DEFAULT_PLACEHOLDERS = {
   '{{PACKAGE_CACHE_DIR}}': '/home/node/.npm',
   '{{SECRET_ENV_VAR}}': 'SAMPLE_TOKEN',
   '{{SECRET_ENV_VAR_LIST}}': 'SAMPLE_TOKEN',
+  '{{LINKED_DIRS}}': 'smoke-build',
+  '{{CODEX_VERSION}}': '0.180.0',
+  '{{CODEX_CONFIG_HOST_DIR}}': '${localEnv:HOME}/.codex-containers/ci/sample',
   '{{UV_PREWARM_COMMANDS}}': 'uvx cowsay --help >/dev/null 2>&1 || true',
   '{{BROWSER_DEPS_CMD}}': 'echo "browser deps skipped in CI"',
   '{{BROWSER_INSTALL_CMD}}': 'echo "browser install skipped in CI"',
 };
 
 // With a volume the opened folder holds only the config, so Claude's data can sit in
-// it. With bind that folder is the project, where a login token must not be.
+// it, and Codex's. With bind that folder is the project, where a login token must not be.
 const WORKSPACE_PLACEHOLDERS = {
-  volume: { '{{CLAUDE_CONFIG_HOST_DIR}}': '${localWorkspaceFolder}/claude-data' },
+  volume: { '{{CLAUDE_CONFIG_HOST_DIR}}': '${localWorkspaceFolder}/claude-data', '{{CODEX_CONFIG_HOST_DIR}}': '${localWorkspaceFolder}/codex-data' },
 };
 
 const listDirs = (dir) => fs

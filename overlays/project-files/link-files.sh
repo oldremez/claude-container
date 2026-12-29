@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Links every file under /opt/project-files into the project at the same path.
+# Links every file under /opt/project-files into the project at the same path, and
+# the directories in LINKED_DIRS as a whole.
 #
 # Runs every time VS Code connects. To pick up an added or deleted file without
 # reloading the window, run it by hand. Changing a file's contents needs nothing: a
@@ -10,6 +11,9 @@
 set -euo pipefail
 
 FILES="${PROJECT_FILES_DIR:-/opt/project-files}"
+# Directories linked as a whole, relative to the project. For build output that is
+# wanted on the host: files the project creates there end up in $FILES.
+read -r -a LINKED_DIRS <<< "${PROJECT_LINKED_DIRS-{{LINKED_DIRS}}}"
 DEFAULT_PROJECT="/workspaces/{{PROJECT_NAME}}"
 # Not derived from the current directory, which could be a sibling checkout.
 PROJECT="${WORKSPACE_FOLDER:-$DEFAULT_PROJECT}"
@@ -33,16 +37,55 @@ hide_from_git() {
   git check-ignore -q -- "$rel" 2>/dev/null || warn "$rel is not ignored by git; do not commit it"
 }
 
-# Links whose file is gone.
+is_linked_dir() {
+  local d
+  for d in "${LINKED_DIRS[@]}"; do [ "$1" = "$d" ] && return 0; done
+  return 1
+}
+
+# Links whose file is gone, and directory links that are no longer configured.
 while IFS= read -r -d '' link; do
-  [ -e "$link" ] && continue
+  if [ -d "$link" ]; then
+    is_linked_dir "${link#./}" && continue
+  elif [ -e "$link" ]; then
+    continue
+  fi
   rm -- "$link"
-  echo "    project-files: removed ${link#./}, its file was deleted"
+  echo "    project-files: removed the link ${link#./}"
 done < <(find . \( -name .git -o -name node_modules \) -prune -o -type l -lname "$FILES/*" -print0)
 
 linked=0
+for dir in "${LINKED_DIRS[@]}"; do
+  mkdir -p -- "$FILES/$dir"
+  if [ "$(readlink -- "$dir" 2>/dev/null)" != "$FILES/$dir" ]; then
+    if [ -n "$(git --literal-pathspecs ls-files -- "$dir")" ]; then
+      warn "$dir/ has files tracked by the project's git; not linked"
+      continue
+    fi
+    # Only an empty directory may make way for the link.
+    if [ -d "$dir" ] && [ ! -L "$dir" ]; then rmdir -- "$dir" 2>/dev/null || true; fi
+    if [ -e "$dir" ] || [ -L "$dir" ]; then
+      warn "$dir already exists in the project and is not empty; not linked."
+      warn "  Move its contents to $FILES/$dir, delete it, and run this again."
+      continue
+    fi
+    if ! { mkdir -p -- "$(dirname -- "$dir")" && ln -s -- "$FILES/$dir" "$dir"; }; then
+      warn "could not link $dir"
+      continue
+    fi
+  fi
+  # A pattern such as `build/` matches directories only, not a link to one.
+  hide_from_git "$dir"
+  linked=$((linked + 1))
+done
+
 while IFS= read -r -d '' file; do
   rel="${file#"$FILES"/}"
+  # Below a linked directory this already is the same file. Linking it would replace
+  # it with a link to itself.
+  case "$(realpath -m -- "$(dirname -- "$rel")")/" in "$(realpath -- "$FILES")"/*) continue ;; esac
+  # A configured directory that could not be linked is handled above, not per file.
+  for dir in "${LINKED_DIRS[@]}"; do [[ "$rel" == "$dir"/* ]] && continue 2; done
   if [ "$(readlink -- "$rel" 2>/dev/null)" = "$file" ]; then
     :
   # Literal, because a name may contain pathspec characters, such as [id]. Not set for

@@ -4,5 +4,8 @@
 
 # Claude Code's login token, transcripts and history. Never commit it.
 /claude-data/
-# The project's untracked files, secrets included (project-files overlay).
+# The same for Codex (codex overlay).
+/codex-data/
+# The project's untracked files, secrets included, and its build output
+# (project-files overlay).
 /files/

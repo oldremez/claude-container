@@ -1,8 +1,8 @@
 {
   // For the window on the HOST, before "Reopen in Container". VS Code runs git in
   // any repository it finds in a subfolder, and a repository can name a command for
-  // git to run. The container can write to claude-data/ and files/, so it could put
-  // one there (gotchas #36). Review config changes from the root of the configs repo
+  // git to run. The container can write to claude-data/, codex-data/ and files/, so
+  // it could put one there (gotchas #36). Review config changes from the root of the configs repo
   // instead.
   "git.enabled": false
 }
