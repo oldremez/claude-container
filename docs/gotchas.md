@@ -17,13 +17,12 @@ it.
 **Cause:** Claude Code refuses to skip permissions when running as uid 0.
 
 **Consequence:** a root container silently loses unattended operation. Since
-the usual reason people go root is Docker — and the docker-in-docker feature
-adds the *non-root* user to the `docker` group anyway — this is almost always a
-self-inflicted wound.
+the usual reasons people go root (Docker, installing packages) both have
+alternatives (#24, #31), this is almost always a self-inflicted wound.
 
 **Where:** `base/postCreate.d/30-claude-bypass-alias.sh` detects uid 0 and skips
-itself; `overlays/docker-in-docker/root-container.fragment.json` strips the two
-VS Code settings via `$unset`.
+itself. No variant sets `remoteUser` to root. If you do it by hand, also delete
+the two `claudeCode.*` settings, or the UI offers a mode that errors on use.
 
 ---
 
@@ -234,8 +233,14 @@ home directory, shares the host Docker socket, or has unrestricted egress with
 credentials in the environment.
 
 If you enable bypass, the honest configuration also: mounts only what the
-project needs, keeps a **separate** `~/.claude` from the host's, prefers
-docker-in-docker over the host socket, and considers the firewall overlay.
+project needs, keeps a **separate** `~/.claude` from the host's, gives the
+container no Docker access of either kind (#24), drops capabilities and setuid
+(#26), keeps host-executed files read-only (#29), and considers the firewall
+overlay.
+
+What remains open even then: the kernel is shared with the host (or with
+Docker's VM), project files you run on the host are agent-controlled (#30), and
+the devcontainer tooling forwards your git credentials (#18).
 
 ---
 
@@ -339,17 +344,35 @@ not fail container creation.
 ## 23. `--init` and zombie processes
 
 Agents spawn a lot of short-lived children. Without an init as PID 1 they
-accumulate as defunct processes. Base sets `--init` in `runArgs`; the
-docker-in-docker feature sets it independently.
+accumulate as defunct processes. Base sets `--init` in `runArgs`.
 
 ---
 
-## 24. `docker-outside-of-docker` and the bind-mount path trap
+## 24. Docker access from the container is host access
 
-Sharing the host's `/var/run/docker.sock` means `-v $PWD:/app` is resolved
-against the **host** filesystem. `/workspaces/foo` exists in the devcontainer
-and (usually) not on the host, so the volume mounts empty. This is why the
-template defaults to docker-in-docker.
+**Symptom:** none, until something in the container uses it. The test suite
+needs `docker`, adding it works, and the container quietly stops being a
+boundary.
+
+**Cause:** both ways of providing it give the boundary away.
+
+- **`docker-in-docker`** needs `--privileged`: every capability, no default
+  seccomp or AppArmor profile, and access to host devices. Root in such a
+  container has a realistic route to the host, or to Docker's VM on macOS and
+  Windows.
+- **`docker-outside-of-docker`** mounts the host's `/var/run/docker.sock`.
+  Anything that can reach it can start a container that mounts the host's `/`.
+  It also has a path trap: `-v $PWD:/app` is resolved against the **host**
+  filesystem, where `/workspaces/foo` usually does not exist, so the volume
+  mounts empty.
+
+**Where:** the template offers neither. It had a `docker-in-docker` overlay,
+removed because it cannot coexist with bypass-permissions and the claim that the
+container is the boundary (#14).
+
+**What to do instead:** run the compose stack on the host yourself and connect
+to it over the network, or give the project its own VM and use Docker freely
+inside that.
 
 ---
 
@@ -367,15 +390,28 @@ deserves the same discipline — `:24-bookworm`, not `:latest`.
 firewall (or any in-container hardening) as if the agent couldn't undo it.
 
 **Cause:** most devcontainer base images ship an `/etc/sudoers.d/<user>` entry
-granting the remote user `NOPASSWD: ALL`. Every hardening measure applied
-*inside* the container is therefore advisory with respect to a process that
-specifically targets it.
+granting the remote user `NOPASSWD: ALL`. On a Linux host without user-namespace
+remapping, root in the container is also uid 0 on the host, held back only by
+the container's restrictions.
 
-**What this means:** in-container controls are guards against accident and
-opportunism — a compromised dependency, a mistaken `curl | sh`, an agent
-wandering somewhere it shouldn't. Controls that must hold against deliberate
-subversion have to live *outside*: the Docker network config, the host
-firewall, what you choose to mount.
+**Where:** base sets `securityOpt: ["no-new-privileges"]`, under which setuid
+binaries no longer raise privileges. The sudoers entry is still in the image and
+has no effect:
+
+```
+sudo: The "no new privileges" flag is set, which prevents sudo from running as root.
+```
+
+Base also sets `--cap-drop=ALL`, so a process that did reach uid 0 would have no
+capabilities to use.
+
+**The exception:** the `firewall` overlay needs sudo to apply its rules, so it
+removes `no-new-privileges`, adds some capabilities back, and deletes the blanket
+sudoers entry in favour of one that names a single script.
+
+**What this does not cover:** a kernel vulnerability, or anything the agent can
+do without root — which includes reading the workspace, using the Claude login,
+and sending data out.
 
 ---
 
@@ -407,3 +443,98 @@ before choosing: each may hold its own live login and history.
 
 **Where:** not handled automatically. The migration notes in `README.md` and
 `SETUP.md` state the precondition; nothing checks it for you.
+
+---
+
+## 29. `.devcontainer/` is code that runs on the host
+
+**Symptom:** none visible. An agent edits `devcontainer.json`, and the next time
+you open the container something runs on your machine, as you.
+
+**Cause:** `initializeCommand` executes on the **host**, on every start (#13),
+and the workspace is a writable bind mount. `mounts` and `runArgs` in the same
+file are as bad: they can mount your home directory or ask for `--privileged` on
+the next rebuild.
+
+**Where:** base mounts `.devcontainer/` a second time, read-only, on top of the
+workspace. Being a mount point, it also cannot be renamed away and replaced:
+that fails with "Device or resource busy".
+
+**What it costs:** `.devcontainer/` can only be changed from the host. In the
+container an edit fails with "Read-only file system", and so does a `git
+checkout`, `git pull` or `git stash` that touches those files. Do that operation
+on the host. A setup agent has to run on the host too.
+
+**What it does not cover:** the agent can commit a change to `.devcontainer/`
+without touching the working tree, or push one to a branch. Review diffs to this
+directory before you check them out and reopen the container.
+
+---
+
+## 30. Host git runs code the agent can write
+
+**Symptom:** none visible. You run `git status` or `git commit` on the host, in a
+checkout an agent has worked in, and a program from that checkout runs as you.
+
+**Cause:** `.git/` is shared over the bind mount, and git treats much of it as
+trusted configuration. Each of these was checked with git 2.56:
+
+| Written by the agent | What host git does |
+| --- | --- |
+| `.git/hooks/*` | runs it on commit, push, checkout |
+| `core.hooksPath` in `.git/config` | runs hooks from any directory, ignoring `.git/hooks` |
+| `core.fsmonitor` in `.git/config` | runs a program on a plain `git status` |
+| `.git/commondir` | reads config and hooks from another directory, with `.git/config` untouched |
+
+An editor that runs git in the background triggers the `git status` case without
+you typing anything.
+
+**Where:** base mounts `.git/hooks` read-only. **That blocks the first row only.**
+It stops hooks from being installed there by accident or by a simple attack, not
+by one aimed at git. Making all of `.git/` read-only would close the rest, and
+would also stop the agent from committing.
+
+`overlays/git-ai-commit` used to write `core.hooksPath=.githooks` into
+`.git/config`, which made host git execute an agent-writable directory. It now
+writes to the container's global config. A checkout set up before that change
+still has the old value: run `git config --local --unset core.hooksPath` on the
+host.
+
+**What the hooks mount costs:** tools that install into `.git/hooks`
+(`pre-commit install`, lefthook) fail inside the container. Run them on the host.
+
+**What actually closes it:** do not run git on the host in that checkout. Commit
+in the container, and review and merge from a separate clone or on the forge. The
+same reasoning covers anything else you run on the host from the workspace:
+`package.json` scripts, a `Makefile`, `.vscode/tasks.json`.
+
+---
+
+## 31. `apt-get install` has to happen at build time
+
+**Symptom:** `sudo: The "no new privileges" flag is set`, from a `postCreate`
+snippet, from `npx playwright install --with-deps`, or from an agent that wants a
+missing tool. As root through `docker exec -u root`, apt fails as well, on
+`setgroups` or `chown`: there are no capabilities to do it with.
+
+**Cause:** base disables privilege escalation and drops all capabilities (#26).
+Both apply to the running container. Image builds are unaffected.
+
+**Fix:** put system packages in a feature. Either a published one, or a local one
+in the repo:
+
+```
+.devcontainer/features/<id>/devcontainer-feature.json   { "id": "<id>", "version": "1.0.0", "name": "…" }
+.devcontainer/features/<id>/install.sh                  runs as root, at build time
+```
+
+and reference it as `"./features/<id>": {}` under `features`. The directory name
+and the `id` have to match. The workspace is not mounted during a build, so
+`install.sh` cannot read project files.
+
+Ownership has the same constraint: a named volume mounted over a directory that
+is missing from the image comes up root-owned, and `chown` is no longer available
+to fix it. Create the directory in the image, as the remote user, under its home.
+
+**Where:** `overlays/browser-testing/features/browser-deps`,
+`overlays/persist-caches/features/cache-dirs`.

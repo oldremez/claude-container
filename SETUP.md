@@ -137,7 +137,6 @@ For each directory under `overlays/`, read its `overlay.json` and ask the
 | Overlay | Ask about | Default |
 | --- | --- | --- |
 | `firewall` | default-deny egress allowlist | no |
-| `docker-in-docker` | Docker from inside the container (+ a **separate** root-container question) | no |
 | `git-ai-commit` | AI-drafted commit messages | yes |
 | `sibling-repos` | mount a neighbouring repo | no |
 | `persist-caches` | shell history + package cache volumes | yes |
@@ -148,12 +147,20 @@ For each directory under `overlays/`, read its `overlay.json` and ask the
 
 Then apply these **decision rules**, and tell the user when one fires:
 
-- If `docker-in-docker` **and** root are both chosen → bypass-permissions is
-  off, unattended runs will block on the first prompt. Confirm the user
-  accepts this. Docker alone does **not** require root; say so.
-- If `firewall` **and** `docker-in-docker` are both chosen → warn that the
-  firewall flushes the chains DinD installs, and that this combination needs
-  hands-on debugging.
+- If the project shells out to `docker` → say that this template does not provide
+  it, and why (gotchas #24). Offer running the stack on the host, or a dedicated
+  VM. Do not add the docker-in-docker feature or mount the Docker socket yourself.
+- If anything needs a system package → install it at build time, with a published
+  feature or a local one (gotchas #31). `sudo` and `apt-get` do not work in the
+  running container, so check the install command from question 5 for them too.
+- If `firewall` is chosen → say that it gives back part of base's hardening: sudo
+  for one script, and ten capabilities (`overlays/firewall/README.md`).
+- If the target is not a git repo → drop the `.git/hooks` mount and its path in
+  `initializeCommand`. If it is a git worktree (`.git` is a file), stop and ask
+  the user to set this up in the main checkout: the container will not start.
+- If the repo uses husky, lefthook or pre-commit → say that `.git/hooks` is
+  read-only in the container, so those are installed from the host. If
+  `git config --local core.hooksPath` is set, `git-ai-commit` will not take effect.
 - If `firewall` is chosen → ask which external API hosts from Step 1 to add to
   the allowlist, and list them.
 - If the repo has no e2e suite, don't offer `browser-testing`. Same logic for
@@ -183,7 +190,6 @@ For every chosen overlay, using its `overlay.json`:
 - **`postCreate[]`** → copy into `.devcontainer/postCreate.d/`, keeping the
   numeric prefix (that prefix *is* the ordering contract).
 - **`fragment`** → merge into `.devcontainer/devcontainer.json`.
-- **`optionalFragments[]`** → ask its `question` separately; merge only on yes.
 
 ### Merge semantics — follow exactly
 
@@ -234,8 +240,8 @@ you skipped.
    `20-claude-trust.sh` all refer to the **same** absolute path.
 5. `remoteUser` is consistent with the `~/.claude` mount target
    (`/home/<user>/.claude`) and with `CLAUDE_CONFIG_DIR`.
-6. If `remoteUser` is `root`: the two `claudeCode.*` settings are **absent**.
-   If it is non-root: they are **present**.
+6. `remoteUser` is not `root`, and the two `claudeCode.*` settings are present
+   (unless the user declined bypass-permissions).
 7. No secret values anywhere: `grep -rE '(sk-|ghp_|AKIA|-----BEGIN)' .devcontainer/`.
 8. Every `postCreate.d/` file the chosen overlays declare is present, and no
    file from an unchosen overlay is.
@@ -244,6 +250,13 @@ you skipped.
     **same string**, character for character. Two spellings of one directory
     means the hook creates a directory the mount does not use, and the mount
     still fails.
+
+11. `--cap-drop=ALL` is in `runArgs`. `securityOpt` is `["no-new-privileges"]`,
+    or absent **iff** the firewall overlay was chosen.
+12. `.devcontainer` and `.git/hooks` each have a mount ending in `,readonly`.
+13. Outside the firewall files, nothing in `.devcontainer/` calls `sudo`.
+14. Every `./features/<id>` in `features` exists, with a matching `id` and an
+    executable `install.sh`.
 
 ## Step 5 — report
 
@@ -259,6 +272,8 @@ Output, in this order:
    - `mv ~/claude-configs ~/.claude-containers` if they were on the old
      convention, have not moved it yet, and `~/.claude-containers` does not
      already exist (gotchas #28);
+   - `git config --local --unset core.hooksPath`, on the host, if it prints
+     `.githooks` from an earlier version of this template (gotchas #30);
    - export any host secrets;
    - rebuild/reopen the container.
 4. **First steps after launch:**
@@ -269,7 +284,11 @@ Output, in this order:
    - commit the generated `.devcontainer/devcontainer-lock.json` once the first
      build succeeds, so feature versions are pinned for future rebuilds
      (gotchas #25).
-5. **What you did NOT do**, and why.
+5. **What changes day to day**, since both look like bugs when first met: `sudo`
+   does not work in the container, and `.devcontainer/` is read-only there, so
+   later changes to it are made on the host. Add that git run on the host in this
+   checkout still trusts files the agent can write (gotchas #30).
+6. **What you did NOT do**, and why.
 
 ## If the repo already has a `.devcontainer/`
 

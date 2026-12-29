@@ -8,7 +8,7 @@ base/
   devcontainer.json           JSONC — keep the comments, they are the rationale
   postCreate.sh               runs postCreate.d/*.sh in sorted order; overlays add files, never patch this
   postCreate.d/
-    10-claude-config-dir.sh   chown the bind-mounted ~/.claude
+    10-claude-config-dir.sh   fail early if the bind-mounted ~/.claude is unwritable
     20-claude-trust.sh        pre-accept the workspace trust dialog
     30-claude-bypass-alias.sh CLI alias for --dangerously-skip-permissions (skipped as root)
     40-git.sh                 safe.directory + a warning if git identity is unset
@@ -27,6 +27,9 @@ base/
 | `bypassPermissions` (VS Code settings + shell alias) | The container is the boundary. Needs *both* halves — see below. |
 | Pinned `workspaceFolder` / `workspaceMount` | The trust entry and all project-scoped settings are keyed by absolute path. |
 | `remoteUser` non-root + `updateRemoteUserUID` | Root breaks `bypassPermissions` and leaves root-owned files on host bind mounts. |
+| `--cap-drop=ALL` + `no-new-privileges` | Bypass-permissions is only defensible if the container holds. Without these, the image's passwordless sudo gives any process root (gotchas #26). Costs you `apt-get` after build (gotchas #31). |
+| Read-only `.devcontainer/` | It contains `initializeCommand`, which runs on the host. Costs you editing it from inside (gotchas #29). |
+| Read-only `.git/hooks` | Host git executes it. Partial: `.git/config` stays writable and can redirect hooks (gotchas #30). |
 | `--init` | Agents spawn many short-lived children; without an init they pile up as zombies. |
 
 ## Numbering convention for `postCreate.d/`
@@ -52,8 +55,8 @@ They are separate mechanisms and you need both:
 - The `alias claude='claude --dangerously-skip-permissions'` in `~/.bashrc`
   covers the integrated terminal / CLI, which never reads VS Code settings.
 
-Both are disabled when the container runs as root — see
-[../overlays/docker-in-docker/README.md](../overlays/docker-in-docker/README.md).
+Neither works when the container runs as root (gotchas #1). The template never
+sets that up.
 
 ## Placeholders
 

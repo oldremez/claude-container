@@ -1,8 +1,15 @@
 {
+  "features": {
+    // Creates both mount targets in the image, owned by the remote user. An
+    // empty named volume takes its ownership from the directory it is mounted
+    // over; without one it comes up root-owned, and there is no sudo in the
+    // container to correct that afterwards.
+    "./features/cache-dirs": {}
+  },
   "mounts": [
     // Shell history survives rebuilds. Small, but an agent session leans on
     // reverse-search constantly and losing it is a daily papercut.
-    "source={{PROJECT_NAME}}-bashhistory,target=/commandhistory,type=volume",
+    "source={{PROJECT_NAME}}-bashhistory,target=/home/{{REMOTE_USER}}/.commandhistory,type=volume",
     // Package-manager cache. A NAMED VOLUME, not a bind: this is disposable,
     // regenerable data where volume speed beats bind-mount durability — the
     // opposite trade-off from ~/.claude, which is irreplaceable and therefore
@@ -10,6 +17,6 @@
     "source={{PROJECT_NAME}}-pkgcache,target={{PACKAGE_CACHE_DIR}},type=volume"
   ],
   "containerEnv": {
-    "HISTFILE": "/commandhistory/.bash_history"
+    "HISTFILE": "/home/{{REMOTE_USER}}/.commandhistory/.bash_history"
   }
 }

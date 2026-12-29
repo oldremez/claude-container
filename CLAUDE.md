@@ -40,7 +40,7 @@ SETUP.md       The prompt template. The public interface of this repo.
 
 **Dependency rule:** an overlay may depend on `base`, never on another overlay.
 If two overlays need the same thing, it belongs in `base`. If two overlays
-*interact* (firewall × docker-in-docker), that's not a dependency — document it
+*interact* (one flushes what the other sets up), that's not a dependency — document it
 in both READMEs and add a decision rule to SETUP.md Step 2.
 
 ## Invariants the tests enforce
@@ -51,8 +51,8 @@ version of this section.
 
 1. Every overlay directory has `overlay.json` + `README.md`, and the manifest's
    `id` matches the directory name.
-2. Every path a manifest declares (`files[]`, `postCreate[]`, `fragment`,
-   `optionalFragments[]`) exists.
+2. Every path a manifest declares (`files[]`, `postCreate[]`, `fragment`)
+   exists.
 3. `postCreate.d/` numbering: base owns `10`–`59`, overlays own `60`–`89`, and
    no number is used twice. **The prefix is the ordering contract** — an
    overlay that must run after another's snippet says so with its number.
@@ -63,9 +63,15 @@ version of this section.
 6. Every shell file passes `bash -n`; every JSON/JSONC file parses.
 7. Assembled variants contain **zero** unresolved placeholders, and `$unset`
    never survives into the output.
-8. The root variant has no `claudeCode.*` settings; the non-root variant has
-   them. This is invariant #1 of the whole template — see gotchas #1.
-9. No secrets anywhere.
+8. No variant runs as root, and every variant has the `claudeCode.*` settings.
+   See gotchas #1.
+9. Every variant has `--cap-drop=ALL`. Only `firewall` may add capabilities, drop
+   `no-new-privileges`, or call `sudo`. An overlay that needs a system package or
+   a particular owner on a directory ships a local build-time feature instead
+   (gotchas #31).
+10. `.devcontainer` and `.git/hooks` are mounted read-only in every variant
+    (gotchas #29, #30).
+11. No secrets anywhere.
 
 ## Adding an overlay
 
@@ -91,10 +97,10 @@ Match what's there. Specifically:
 - **State the symptom, then the cause.** Nearly every trap here presents as
   something unrelated ("my tests are flaky", "the volume is empty", "auth keeps
   resetting"). The symptom is what someone will search for.
-- **Name the cost of an option**, not just its benefit. `docker-in-docker`'s
-  README says what root costs you; the firewall's says what it doesn't protect
-  against. An overlay README that only sells its overlay is incomplete.
-- **Be honest about limits.** The A-record snapshot problem, passwordless sudo,
+- **Name the cost of an option**, not just its benefit. `browser-testing`'s
+  README says what splitting the install costs you; the firewall's says what it
+  weakens and what it doesn't protect against. An overlay README that only sells its overlay is incomplete.
+- **Be honest about limits.** The A-record snapshot problem, the partial `.git/hooks` mount,
   "this is not a sandbox". Overselling a control is worse than not having it,
   because someone will rely on it.
 - No emoji. No exclamation marks. Tables where a table is clearer than prose.
@@ -141,6 +147,8 @@ shellcheck -e SC1091,SC2148 \
 
 ## Things deliberately NOT here
 
+- **Docker inside the container.** Removed, not forgotten: both ways of providing
+  it undo the boundary that bypass-permissions relies on (gotchas #24).
 - **A `bin/apply.sh` installer.** Setup is an interview, not a copy: the right
   overlay set depends on judgment about the target repo.
   `tests/build-variant.js` looks like an installer but is the CI harness — it

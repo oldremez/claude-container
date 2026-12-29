@@ -49,7 +49,15 @@
   // than an executable, so this exact array cannot be exec'd. Replace it with
   // a cmd/PowerShell equivalent, e.g.
   // ["powershell","-NoProfile","-Command","New-Item -ItemType Directory -Force -Path '...'"].
-  "initializeCommand": ["mkdir", "-p", "{{CLAUDE_CONFIG_HOST_DIR}}"],
+  //
+  // The second path is the source of the read-only .git/hooks mount below. A
+  // clone made with an empty git template has no hooks directory, and `--mount`
+  // refuses a missing source. In a git worktree `.git` is a FILE, so this mkdir
+  // fails and the container does not start; open the main checkout instead (git
+  // inside the container would be broken in a worktree anyway, since the real
+  // git dir is outside the mount). Not a git repo at all: remove this path and
+  // the mount together.
+  "initializeCommand": ["mkdir", "-p", "{{CLAUDE_CONFIG_HOST_DIR}}", "${localWorkspaceFolder}/.git/hooks"],
 
   "mounts": [
     // Claude Code's entire config dir — OAuth credentials, conversation
@@ -79,7 +87,26 @@
     // arbitrary path: any subprocess an agent spawns (a nested `claude -p`, a
     // git hook, a sandboxed tool run) inherits only $HOME and resolves
     // credentials from $HOME/.claude — it will never see CLAUDE_CONFIG_DIR.
-    "source={{CLAUDE_CONFIG_HOST_DIR}},target=/home/{{REMOTE_USER}}/.claude,type=bind,consistency=cached"
+    "source={{CLAUDE_CONFIG_HOST_DIR}},target=/home/{{REMOTE_USER}}/.claude,type=bind,consistency=cached",
+
+    // Read-only, on top of the writable workspace: this directory holds code
+    // that runs on the HOST. initializeCommand (above) is executed there on
+    // every start, so an agent that can edit this file can run anything as you
+    // the next time you open the container (gotchas #29).
+    //
+    // The cost: .devcontainer/ can only be changed from the host. Inside the
+    // container an edit fails with "Read-only file system", and so does a
+    // `git checkout` or `git pull` that touches these files.
+    "source=${localWorkspaceFolder}/.devcontainer,target=/workspaces/{{PROJECT_NAME}}/.devcontainer,type=bind,readonly",
+
+    // Same reasoning: git on the host executes whatever is in .git/hooks.
+    //
+    // This one is a speed bump, NOT a closed door. .git/config has to stay
+    // writable for branches and remotes to work, and it can redirect hooks
+    // elsewhere (core.hooksPath) or run a program on a plain `git status`
+    // (core.fsmonitor). Treat host-side git in this checkout as running
+    // agent-controlled code (gotchas #30).
+    "source=${localWorkspaceFolder}/.git/hooks,target=/workspaces/{{PROJECT_NAME}}/.git/hooks,type=bind,readonly"
   ],
 
   "containerEnv": {
@@ -106,7 +133,7 @@
         // every new conversation starts in "default" and prompts per command.
         //
         // !! Both of these MUST be removed if remoteUser is root — Claude Code
-        // refuses to skip permissions as uid 0. See ../overlays/docker-in-docker/README.md.
+        // refuses to skip permissions as uid 0 (gotchas #1).
         //
         // The shell alias in postCreate.d/30-claude-bypass-alias.sh covers the
         // integrated terminal only: the extension spawns its own bundled binary
@@ -139,8 +166,23 @@
     // PID 1 that reaps zombies. Matters here more than in a normal devcontainer:
     // agents spawn `claude`, `git`, test runners and browsers as short-lived
     // children, and without an init the container accumulates defunct processes.
-    "--init"
+    "--init",
+    // No Linux capabilities, for any process, root included. Nothing in a normal
+    // dev loop needs one. An overlay that does (firewall) adds back exactly what
+    // it uses with --cap-add, which Docker applies on top of this.
+    "--cap-drop=ALL"
   ],
+
+  // setuid binaries no longer raise privileges, so `sudo` and `su` do not work
+  // in this container even though the image ships a NOPASSWD sudoers entry
+  // (gotchas #26). The symptom is explicit: 'The "no new privileges" flag is
+  // set, which prevents sudo from running as root.'
+  //
+  // The consequence to plan for: nothing can be apt-installed after the image is
+  // built, by you or by the agent. System packages go in at BUILD time, through
+  // a published feature or a local one under .devcontainer/features/
+  // (gotchas #31). Do not "fix" a failing install by deleting this line.
+  "securityOpt": ["no-new-privileges"],
 
   "postCreateCommand": ".devcontainer/postCreate.sh"
 }

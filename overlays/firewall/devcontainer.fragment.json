@@ -4,10 +4,28 @@
   // NET_ADMIN + NET_RAW are what let a non-privileged container manipulate its
   // own netfilter tables. They apply to the container's OWN network namespace
   // only — this does not grant access to the host's networking.
+  //
+  // The rest exist because this overlay still works through sudo, and base drops
+  // every capability: they are what sudo itself and the create-time apt-get in
+  // postCreate.d/60-firewall-deps.sh use. All were in Docker's default set.
   "runArgs": [
     "--cap-add=NET_ADMIN",
-    "--cap-add=NET_RAW"
+    "--cap-add=NET_RAW",
+    "--cap-add=AUDIT_WRITE",
+    "--cap-add=CHOWN",
+    "--cap-add=DAC_OVERRIDE",
+    "--cap-add=FOWNER",
+    "--cap-add=FSETID",
+    "--cap-add=KILL",
+    "--cap-add=SETGID",
+    "--cap-add=SETUID"
   ],
+
+  // Removes base's no-new-privileges, without which `sudo` cannot start the
+  // script below. This is a real weakening of base and the price of applying the
+  // firewall from inside the container. 60-firewall-deps.sh narrows it again by
+  // deleting the image's blanket sudoers entry. See README.md.
+  "$unset": ["securityOpt"],
 
   // postSTART, not postCreate: iptables rules live in the network namespace and
   // are lost on every container stop. Running it at create time would also
@@ -15,7 +33,10 @@
   //
   // `sudo -n` (non-interactive) so a missing sudoers entry fails fast and
   // visibly instead of hanging on a password prompt with no TTY.
-  "postStartCommand": "sudo -n .devcontainer/firewall/init-firewall.sh",
+  //
+  // Absolute, to match the path in the sudoers entry literally: that entry is
+  // the only thing this user may run as root.
+  "postStartCommand": "sudo -n ${containerWorkspaceFolder}/.devcontainer/firewall/init-firewall.sh",
 
   "containerEnv": {
     // Read by nothing in the template — present so `env | grep FIREWALL` in a

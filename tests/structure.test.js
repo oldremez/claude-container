@@ -66,10 +66,6 @@ for (const id of OVERLAYS) {
     if (manifest.fragment) {
       assert.ok(fs.existsSync(path.join(dir, manifest.fragment)), `${id}: fragment does not exist`);
     }
-    for (const opt of manifest.optionalFragments || []) {
-      assert.ok(fs.existsSync(path.join(dir, opt.file)), `${id}: optional fragment "${opt.file}" does not exist`);
-      assert.ok(opt.question, `${id}: optional fragment "${opt.file}" needs its own question`);
-    }
   });
 }
 
@@ -224,21 +220,81 @@ test('firewall contributes postStartCommand, and only firewall does', () => {
   assert.ok(!('postStartCommand' in cfgWithout));
 });
 
-test('the root variant removes bypass-permissions; the default keeps it', () => {
-  // This is the invariant the whole root/docker discussion rests on: Claude Code
-  // refuses --dangerously-skip-permissions as uid 0, so a root container must
-  // not advertise a mode that errors on use.
-  const normal = build({ overlays: ['docker-in-docker'], out: tmpdir() });
-  const cfgNormal = JSON.parse(fs.readFileSync(path.join(normal.outDir, '.devcontainer/devcontainer.json'), 'utf8'));
-  assert.equal(cfgNormal.remoteUser, 'node');
-  assert.equal(cfgNormal.customizations.vscode.settings['claudeCode.initialPermissionMode'], 'bypassPermissions');
+const readCfg = (out) => JSON.parse(fs.readFileSync(path.join(out, '.devcontainer/devcontainer.json'), 'utf8'));
 
-  const asRoot = build({ overlays: ['docker-in-docker'], optional: ['root-container'], out: tmpdir() });
-  const cfgRoot = JSON.parse(fs.readFileSync(path.join(asRoot.outDir, '.devcontainer/devcontainer.json'), 'utf8'));
-  assert.equal(cfgRoot.remoteUser, 'root');
-  const settings = cfgRoot.customizations.vscode.settings;
-  assert.ok(!('claudeCode.initialPermissionMode' in settings));
-  assert.ok(!('claudeCode.allowDangerouslySkipPermissions' in settings));
+test('no variant runs as root, and all of them keep bypass-permissions', () => {
+  // Claude Code refuses --dangerously-skip-permissions as uid 0 (gotchas #1), so
+  // the two facts below only make sense together.
+  for (const overlays of [[], ...OVERLAYS.map((o) => [o]), OVERLAYS]) {
+    const cfg = readCfg(build({ overlays, out: tmpdir() }).outDir);
+    assert.equal(cfg.remoteUser, 'node');
+    const settings = cfg.customizations.vscode.settings;
+    assert.equal(settings['claudeCode.initialPermissionMode'], 'bypassPermissions');
+    assert.equal(settings['claudeCode.allowDangerouslySkipPermissions'], true);
+  }
+});
+
+test('every variant drops capabilities; only the firewall gives any back', () => {
+  for (const id of [null, ...OVERLAYS]) {
+    const cfg = readCfg(build({ overlays: id ? [id] : [], out: tmpdir() }).outDir);
+    assert.ok(cfg.runArgs.includes('--cap-drop=ALL'), `${id}: --cap-drop=ALL is missing`);
+    assert.ok(!cfg.privileged && !cfg.runArgs.includes('--privileged'), `${id}: must not be privileged`);
+    if (id === 'firewall') continue;
+    assert.deepEqual(cfg.securityOpt, ['no-new-privileges'], `${id}: must keep no-new-privileges`);
+    assert.ok(!cfg.capAdd && !cfg.runArgs.some((a) => a.startsWith('--cap-add')), `${id}: must not add capabilities`);
+  }
+  // sudo is how the firewall runs, and no-new-privileges disables it.
+  assert.ok(!('securityOpt' in readCfg(build({ overlays: ['firewall'], out: tmpdir() }).outDir)));
+});
+
+test('only the firewall uses sudo', () => {
+  // Everywhere else it fails at run time, in a container that built fine.
+  const out = tmpdir();
+  build({ overlays: OVERLAYS, out });
+  for (const f of walk(out).filter((p) => p.endsWith('.sh') && !/firewall/.test(p.slice(out.length)))) {
+    const code = fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(#|echo )/.test(l)).join('\n');
+    assert.ok(!/\bsudo\b/.test(code), `${path.relative(out, f)} calls sudo`);
+  }
+});
+
+test('the firewall removes the blanket sudoers entry after its last other use of sudo', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'overlays/firewall/postCreate.d/60-firewall-deps.sh'), 'utf8');
+  const calls = src.split('\n').filter((l) => /^\s*(if )?sudo |\| sudo /.test(l));
+  assert.match(calls.at(-2), /rm -f "\/etc\/sudoers\.d\/\$\(whoami\)"/);
+  assert.match(calls.at(-1), /if sudo -n true/, 'must verify that the entry is really gone');
+});
+
+test('host-executed directories are mounted read-only over the workspace', () => {
+  for (const overlays of [[], OVERLAYS]) {
+    const cfg = readCfg(build({ overlays, out: tmpdir() }).outDir);
+    for (const dir of ['.devcontainer', '.git/hooks']) {
+      const mount = cfg.mounts.find((m) => m.includes(`target=${cfg.workspaceFolder}/${dir},`));
+      assert.ok(mount, `${dir} has no mount of its own`);
+      assert.ok(mount.startsWith(`source=\${localWorkspaceFolder}/${dir},`), `${dir}: wrong source`);
+      assert.ok(mount.endsWith(',readonly'), `${dir} must be read-only`);
+    }
+  }
+});
+
+test('no snippet writes repo-level git config, which the host shares', () => {
+  const out = tmpdir();
+  build({ overlays: OVERLAYS, out });
+  const src = fs.readFileSync(path.join(out, '.devcontainer/postCreate.d/62-git-hooks.sh'), 'utf8');
+  assert.match(src, /git config --global core\.hooksPath/);
+  assert.doesNotMatch(src, /^\s*git config core\.hooksPath/m);
+});
+
+test('local features referenced by a variant are shipped with it', () => {
+  const out = tmpdir();
+  build({ overlays: OVERLAYS, out });
+  const local = Object.keys(readCfg(out).features).filter((f) => f.startsWith('./'));
+  assert.ok(local.length > 0);
+  for (const ref of local) {
+    const dir = path.join(out, '.devcontainer', ref);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'devcontainer-feature.json'), 'utf8'));
+    assert.equal(manifest.id, path.basename(ref), 'the CLI requires the id to match the directory');
+    assert.ok(fs.statSync(path.join(dir, 'install.sh')).mode & 0o100, `${ref}/install.sh must be executable`);
+  }
 });
 
 test('the bypass alias snippet refuses to run as root', () => {
@@ -258,7 +314,7 @@ test('the Claude config mount, CLAUDE_CONFIG_DIR and remoteUser agree', () => {
   assert.ok(mount.includes(`target=${home}/.claude`), 'mount target must be the remote user real HOME/.claude');
 });
 
-test('initializeCommand creates exactly the Claude config mount source', () => {
+test('initializeCommand creates exactly the mount sources that may not exist', () => {
   // The hook and the mount are two copies of one path, in one file, with
   // nothing checking they agree. If they drift, the hook creates a directory
   // nobody mounts and `devcontainer up` still dies on a missing bind source —
@@ -275,6 +331,9 @@ test('initializeCommand creates exactly the Claude config mount source', () => {
     const configMount = cfg.mounts.find((m) => m.includes('/.claude,'));
     const source = /source=([^,]+),/.exec(configMount)[1];
     assert.equal(cfg.initializeCommand[2], source, 'initializeCommand path and mount source must be byte-identical');
+
+    const hooksMount = cfg.mounts.find((m) => m.includes('/.git/hooks,'));
+    assert.equal(cfg.initializeCommand[3], /source=([^,]+),/.exec(hooksMount)[1]);
   }
 });
 

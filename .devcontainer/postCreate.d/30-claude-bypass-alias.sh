@@ -6,10 +6,9 @@
 # what customizations.vscode.settings in devcontainer.json is for.
 #
 # HARD CONSTRAINT: Claude Code refuses --dangerously-skip-permissions when it
-# is running as root (uid 0). If this container runs as root — the usual reason
-# is docker-in-docker — the alias makes `claude` fail on every invocation, so
-# skip it and drop the two claudeCode.* VS Code settings as well. See
-# overlays/docker-in-docker/README.md for the non-root alternative.
+# is running as root (uid 0). The template never sets remoteUser to root, but if
+# someone does so by hand the alias makes `claude` fail on every invocation, so
+# skip it. The two claudeCode.* VS Code settings have to go as well (gotchas #1).
 if [ "$(id -u)" -eq 0 ]; then
   echo "    skipped: running as root — --dangerously-skip-permissions is refused as uid 0"
 else

@@ -6,11 +6,15 @@
   "recommendedWhen": "There is an e2e suite. Without it the agent cannot verify frontend changes at all.",
   "requires": [],
   "conflicts": [],
-  "files": [],
+  "files": [
+    { "from": "features/browser-deps/devcontainer-feature.json", "to": ".devcontainer/features/browser-deps/devcontainer-feature.json", "mode": "0644" },
+    { "from": "features/browser-deps/install.sh", "to": ".devcontainer/features/browser-deps/install.sh", "mode": "0755" }
+  ],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/67-browsers.sh"],
   "placeholders": [
-    { "name": "{{BROWSER_INSTALL_CMD}}", "prompt": "Browser install command", "example": "npx playwright install --with-deps chromium" }
+    { "name": "{{BROWSER_DEPS_CMD}}", "prompt": "Command that installs the browser's OS packages, run as root at build time. Pin the version the project uses.", "example": "npx -y playwright@1.50.0 install-deps chromium" },
+    { "name": "{{BROWSER_INSTALL_CMD}}", "prompt": "Command that downloads the browser, run as the normal user. No --with-deps: it needs sudo.", "example": "npx playwright install chromium" }
   ],
   "manualSteps": [
     "Browser downloads are large; expect a slower first create.",

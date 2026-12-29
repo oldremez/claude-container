@@ -55,24 +55,13 @@ jobs:
         include:
           - name: minimal
             overlays: ''
-            optional: ''
             smoke: base
           - name: typical
             overlays: 'git-ai-commit,persist-caches'
-            optional: ''
             smoke: base
           - name: firewalled
             overlays: 'firewall,persist-caches'
-            optional: ''
             smoke: firewall
-          - name: docker
-            overlays: 'docker-in-docker'
-            optional: ''
-            smoke: docker
-          - name: docker-root
-            overlays: 'docker-in-docker'
-            optional: 'root-container'
-            smoke: docker
     steps:
       - uses: actions/checkout@v4
 
@@ -84,8 +73,9 @@ jobs:
         run: |
           node tests/build-variant.js \
             --out fixture \
-            --overlays "${{ matrix.overlays }}" \
-            --optional "${{ matrix.optional }}"
+            --overlays "${{ matrix.overlays }}"
+          # A real target is a git repo, and the .git/hooks mount assumes one.
+          git init -q fixture
           # No mkdir of the Claude config dir here, deliberately: creating it by
           # hand is what this workflow used to do, and it hid the bug. The
           # assembled devcontainer.json's initializeCommand has to create it,

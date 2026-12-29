@@ -81,8 +81,7 @@ test('applyUnset deletes a dotted path', () => {
 
 test('applyUnset deletes a key that itself contains dots', () => {
   // VS Code settings keys are literally "claudeCode.initialPermissionMode" —
-  // not a nested object. A naive dot-walk silently deletes nothing here, which
-  // would leave a root container advertising a permission mode that errors.
+  // not a nested object. A naive dot-walk silently deletes nothing here.
   const out = applyUnset(
     { customizations: { vscode: { settings: { 'claudeCode.initialPermissionMode': 'bypassPermissions', keep: 1 } } } },
     ['customizations.vscode.settings.claudeCode.initialPermissionMode'],
@@ -96,8 +95,8 @@ test('applyUnset ignores a path that does not exist', () => {
 });
 
 test('applyFragment applies $unset AFTER the merge', () => {
-  // The root-container fragment relies on exactly this ordering: it must remove
-  // settings that base already established, not settings it introduced itself.
+  // The firewall fragment relies on this ordering: it must remove a key that
+  // base already established (securityOpt), not one it introduced itself.
   const base = {
     remoteUser: 'node',
     customizations: { vscode: { settings: { 'claudeCode.initialPermissionMode': 'bypassPermissions', other: true } } },

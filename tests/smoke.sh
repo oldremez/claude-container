@@ -52,21 +52,68 @@ else
   fail "workspace trust not pre-accepted — project settings will be ignored"
 fi
 
-# --- bypass permissions, and its root interaction ---------------------------
+# --- bypass permissions -----------------------------------------------------
 if [ "$(id -u)" -eq 0 ]; then
-  # As root the alias MUST NOT be installed: the flag is refused at uid 0, so
-  # installing it would break every invocation.
-  if grep -q "dangerously-skip-permissions" "$HOME/.bashrc" 2>/dev/null; then
-    fail "bypass alias installed in a ROOT container (claude refuses the flag as uid 0)"
+  # claude refuses --dangerously-skip-permissions at uid 0 (gotchas #1).
+  fail "running as root — bypass-permissions cannot work"
+fi
+if grep -q "dangerously-skip-permissions" "$HOME/.bashrc" 2>/dev/null; then
+  ok "bypass alias installed"
+else
+  fail "bypass alias missing from ~/.bashrc"
+fi
+
+# --- privileges -------------------------------------------------------------
+if sudo -n true >/dev/null 2>&1; then
+  fail "sudo gives this user root"
+else
+  ok "sudo does not give this user root"
+fi
+
+status_field() { awk -v f="$1:" '$1 == f { print $2 }' /proc/self/status; }
+if [ "$VARIANT" = "firewall" ]; then
+  # This variant keeps a few capabilities and gives up no-new-privileges; see
+  # overlays/firewall/README.md. SYS_ADMIN (bit 21) must be absent regardless.
+  if [ $(( 0x$(status_field CapBnd) & (1 << 21) )) -eq 0 ]; then
+    ok "CAP_SYS_ADMIN is not available"
   else
-    ok "bypass alias correctly skipped for root"
+    fail "CAP_SYS_ADMIN is available"
   fi
 else
-  if grep -q "dangerously-skip-permissions" "$HOME/.bashrc" 2>/dev/null; then
-    ok "bypass alias installed"
+  if [ "$(status_field CapBnd)" = "0000000000000000" ]; then
+    ok "no capabilities, and none can be gained"
   else
-    fail "bypass alias missing from ~/.bashrc"
+    fail "capability bounding set is $(status_field CapBnd), expected none"
   fi
+  if [ "$(status_field NoNewPrivs)" = "1" ]; then ok "no-new-privileges is set"; else fail "no-new-privileges is not set"; fi
+fi
+
+# --- host-executed files (gotchas #29, #30) ---------------------------------
+WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+check "workspace is writable" test -w "$WORKSPACE"
+for dir in .devcontainer .git/hooks; do
+  if [ ! -d "$WORKSPACE/$dir" ]; then
+    fail "$dir is missing from $WORKSPACE (run this script from the workspace root)"
+  elif touch "$WORKSPACE/$dir/.smoke" 2>/dev/null; then
+    rm -f "$WORKSPACE/$dir/.smoke"
+    fail "$dir is writable — it holds code that runs on the host"
+  else
+    ok "$dir is read-only"
+  fi
+done
+# Read-only contents are not enough if the directory can be swapped for another.
+if mv "$WORKSPACE/.devcontainer" "$WORKSPACE/.devcontainer.smoke" 2>/dev/null; then
+  mv "$WORKSPACE/.devcontainer.smoke" "$WORKSPACE/.devcontainer"
+  fail ".devcontainer can be renamed and replaced"
+else
+  ok ".devcontainer cannot be renamed away"
+fi
+
+# --- cache volumes ----------------------------------------------------------
+if [ -n "${HISTFILE:-}" ]; then
+  # Set only by persist-caches. ~/.npm is the cache path CI assembles with.
+  check "shell history directory is writable" test -w "$(dirname "$HISTFILE")"
+  check "npm cache is writable" test -w "$HOME/.npm"
 fi
 
 # --- firewall ---------------------------------------------------------------
@@ -74,12 +121,8 @@ if [ "$VARIANT" = "firewall" ]; then
   check "iptables is installed" command -v iptables
   check "ipset is installed" command -v ipset
 
-  if sudo -n iptables -L OUTPUT -n 2>/dev/null | head -n1 | grep -q "policy DROP"; then
-    ok "OUTPUT policy is DROP"
-  else
-    fail "OUTPUT policy is not DROP — the firewall is not active"
-  fi
-
+  # The policy itself needs root to read, which this user no longer has. The two
+  # probes below test what it does instead.
   # Both directions, for the reason spelled out in docs/gotchas.md #10.
   if curl -fsS --max-time 5 https://example.com >/dev/null 2>&1; then
     fail "example.com is reachable — allowlist is not enforced"
@@ -92,12 +135,6 @@ if [ "$VARIANT" = "firewall" ]; then
   else
     fail "api.anthropic.com is unreachable — the agent cannot work"
   fi
-fi
-
-# --- docker -----------------------------------------------------------------
-if [ "$VARIANT" = "docker" ]; then
-  check "docker is on PATH" command -v docker
-  check "docker daemon responds to this user" docker info
 fi
 
 echo

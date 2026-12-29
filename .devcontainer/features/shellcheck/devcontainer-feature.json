@@ -1,0 +1,6 @@
+{
+  "id": "shellcheck",
+  "version": "1.0.0",
+  "name": "shellcheck",
+  "description": "Installs shellcheck, which the base image does not ship"
+}

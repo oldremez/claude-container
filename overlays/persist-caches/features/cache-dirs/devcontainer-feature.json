@@ -1,0 +1,6 @@
+{
+  "id": "cache-dirs",
+  "version": "1.0.0",
+  "name": "Cache directories",
+  "description": "Creates the persist-caches volume mount targets, owned by the remote user"
+}

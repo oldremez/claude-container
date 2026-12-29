@@ -8,7 +8,6 @@
 //
 // Usage:
 //   node tests/build-variant.js --overlays firewall,git-ai-commit --out /tmp/v1
-//   node tests/build-variant.js --overlays docker-in-docker --optional root-container --out /tmp/v2
 //   node tests/build-variant.js --list
 
 const fs = require('fs');
@@ -33,6 +32,7 @@ const DEFAULT_PLACEHOLDERS = {
   '{{SECRET_ENV_VAR}}': 'SAMPLE_TOKEN',
   '{{SECRET_ENV_VAR_LIST}}': 'SAMPLE_TOKEN',
   '{{UV_PREWARM_COMMANDS}}': 'uvx cowsay --help >/dev/null 2>&1 || true',
+  '{{BROWSER_DEPS_CMD}}': 'echo "browser deps skipped in CI"',
   '{{BROWSER_INSTALL_CMD}}': 'echo "browser install skipped in CI"',
 };
 
@@ -79,7 +79,7 @@ function copyFile(from, to, mode, placeholders) {
 /**
  * @returns {{outDir: string, conflicts: Array, unresolved: Array}}
  */
-function build({ overlays = [], optional = [], out, placeholders = {} }) {
+function build({ overlays = [], out, placeholders = {} }) {
   const ph = { ...DEFAULT_PLACEHOLDERS, ...placeholders };
   const dcDir = path.join(out, '.devcontainer');
   fs.rmSync(out, { recursive: true, force: true });
@@ -109,13 +109,6 @@ function build({ overlays = [], optional = [], out, placeholders = {} }) {
       const res = applyFragment(config, frag);
       config = res.config;
       conflicts.push(...res.conflicts.map((c) => ({ ...c, overlay: id })));
-    }
-    for (const opt of manifest.optionalFragments || []) {
-      if (!optional.includes(path.basename(opt.file, '.fragment.json'))) continue;
-      const frag = readConfig(path.join(dir, opt.file), ph);
-      const res = applyFragment(config, frag);
-      config = res.config;
-      conflicts.push(...res.conflicts.map((c) => ({ ...c, overlay: `${id}/${opt.file}` })));
     }
   }
 
@@ -158,13 +151,12 @@ if (require.main === module) {
 
   const out = arg('out');
   if (!out) {
-    console.error('usage: build-variant.js --out <dir> [--overlays a,b] [--optional root-container]');
+    console.error('usage: build-variant.js --out <dir> [--overlays a,b]');
     process.exit(2);
   }
 
   const result = build({
     overlays: (arg('overlays') || '').split(',').filter(Boolean),
-    optional: (arg('optional') || '').split(',').filter(Boolean),
     out: path.resolve(out),
   });
 

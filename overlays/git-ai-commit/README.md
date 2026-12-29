@@ -36,6 +36,18 @@ it can't wander off reading the repo, and there's a 90s `timeout`. Diffs over
 120k chars are truncated **with a note in the prompt saying so**, so the model
 doesn't describe a change it never saw.
 
+## Only in the container
+
+`core.hooksPath` is set in the container's global git config, not in
+`.git/config`. The repo's config is shared with the host, and setting it there
+made host git execute `.githooks/`, which the agent can write to
+([gotchas #30](../../docs/gotchas.md)). So commits made on the host are not
+drafted. In a checkout set up with an earlier version, remove the old value:
+`git config --local --unset core.hooksPath`.
+
+If the repo already sets its own `core.hooksPath` (husky does), that value wins
+and this hook does not run.
+
 ## Portability note
 
 The hook is written to be repo-agnostic (`NO_AI_COMMIT`, no project name in the

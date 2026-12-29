@@ -12,17 +12,22 @@ sudo apt-get install -y -qq --no-install-recommends \
 # escalates must be NOPASSWD. Scoped to this single script rather than a blanket
 # NOPASSWD:ALL.
 #
-# Be clear about what that scoping is worth: most devcontainer base images
-# ALREADY grant the remote user passwordless sudo, so anything running in this
-# container can flush the rules if it decides to. This entry keeps the firewall
-# working without widening anything; it is not what stops a determined process
-# from undoing it. If you need that property, remove the image's own sudoers
-# entry (/etc/sudoers.d/<user>) — and accept that apt-get and friends then need
-# a password. See ../README.md.
+# The script is only safe to run as root because the agent cannot edit it:
+# .devcontainer/ is mounted read-only (gotchas #29).
 FW_PATH="${WORKSPACE_FOLDER:-$PWD}/.devcontainer/firewall/init-firewall.sh"
 printf '%s ALL=(root) NOPASSWD: %s\n' "$(whoami)" "$FW_PATH" \
   | sudo tee /etc/sudoers.d/devcontainer-firewall >/dev/null
 sudo chmod 0440 /etc/sudoers.d/devcontainer-firewall
 sudo visudo -cf /etc/sudoers.d/devcontainer-firewall >/dev/null
+
+# Now drop the image's own blanket `NOPASSWD: ALL` entry (gotchas #26), or the
+# scoping above means nothing: anything in here could flush the rules. Has to be
+# the last sudo call in this file, and no later snippet may use sudo.
+sudo rm -f "/etc/sudoers.d/$(whoami)"
+if sudo -n true 2>/dev/null; then
+  echo "    error: $(whoami) still has unrestricted sudo, so the firewall can be switched off." >&2
+  echo "           This image grants it somewhere other than /etc/sudoers.d/$(whoami)." >&2
+  return 1
+fi
 
 echo "    firewall tooling installed; init-firewall.sh runs on every container start"

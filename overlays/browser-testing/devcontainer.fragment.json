@@ -1,4 +1,9 @@
 {
+  "features": {
+    // OS libraries for the browser, installed at build time: apt does not work
+    // in the running container (gotchas #31).
+    "./features/browser-deps": {}
+  },
   "runArgs": [
     // Chromium's sandbox needs more than the default 64MB of /dev/shm; without
     // this it crashes mid-run with "Target closed" / "Browser has disconnected",

@@ -1,0 +1,7 @@
+{
+  "id": "browser-deps",
+  "version": "1.0.0",
+  "name": "Browser system libraries",
+  "description": "Installs the OS packages a headless browser needs",
+  "installsAfter": ["ghcr.io/devcontainers/features/node"]
+}

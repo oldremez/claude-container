@@ -22,6 +22,8 @@ For a container that already exists and is misbehaving. Each row points at the
 | Every tool call prompts, in the terminal | the `~/.bashrc` alias isn't installed | #7 |
 | Bypass mode is offered but errors when used | container runs as root — the flag is refused at uid 0 | #1 |
 | `.claude/settings.local.json` allow-entries do nothing | workspace not trusted | #5 |
+| `sudo: The "no new privileges" flag is set` | deliberate; install system packages at build time, through a feature | #26, #31 |
+| `sudo` asks for a password, with the firewall overlay | also deliberate: only `init-firewall.sh` may run as root | #26 |
 | Unattended run hangs with no output | a trust or permission dialog nobody can see | #5, #1 |
 
 ## Network
@@ -41,10 +43,15 @@ For a container that already exists and is misbehaving. Each row points at the
 | Container won't start: `bind source path does not exist` | a bind source is missing on the host — clone the sibling repo; for the config dir, check `initializeCommand` survived into the assembled config and spells the same path as the mount | #12 |
 | A mounted sibling repo is empty | someone `mkdir`-ed the missing source instead of cloning it, or the mount went through `-v` (wslc), which invents it | #12 |
 | Files created in the container are root-owned on the host | running as root, or `updateRemoteUserUID` off | #1 |
+| Container won't start: `mkdir: …/.git/hooks: Not a directory` | the checkout is a git worktree, where `.git` is a file; open the main checkout | #30 |
+| "Read-only file system" on `.devcontainer/`, including from `git checkout` or `git pull` | deliberate; make the change on the host | #29 |
+| `pre-commit install` or lefthook fails writing a hook | `.git/hooks` is read-only in the container; install on the host | #30 |
+| Create log: config dir "is not writable" | a root-owned bind source; `chown` it on the host | #12 |
+| Shell history or package cache not persisting | the volume is root-owned; remove it on the host and rebuild | #31 |
 | `git` says "detected dubious ownership" | uid mismatch on a bind-mounted repo; needs `safe.directory` | #18 |
 | `git commit` fails with an identity error | `user.name`/`user.email` not present in this container | #18 |
 | AI commit messages work in the terminal, not the Commit button | `git.useEditorAsCommitInput` is off | #19 |
-| Commit hook never fires | `core.hooksPath` not set (it's per-clone and resets on rebuild), or `claude` isn't authenticated | git-ai-commit README |
+| Commit hook never fires | the container's global `core.hooksPath` is not set, or a repo-level value overrides it, or `claude` isn't authenticated | git-ai-commit README |
 
 ## Tools and tests
 
@@ -67,8 +74,9 @@ echo "$CLAUDE_CONFIG_DIR"           # matches the mount target?
 ls -la "$HOME/.claude"              # exists, writable, not root-owned?
 grep -c . "$HOME/.claude/.claude.json"   # config file inside the mount?
 alias claude                        # bypass alias installed?
-sudo iptables -L OUTPUT -n | head -1     # policy DROP means the firewall is live
-git config core.hooksPath           # hooks wired?
+curl -sSm5 https://example.com      # must fail if the firewall is live
+git config --show-origin core.hooksPath   # hooks wired? and from ~/.gitconfig, not .git/config?
+grep -E 'CapBnd|NoNewPrivs' /proc/self/status   # all zeros and 1, except with the firewall
 ```
 
 `tests/smoke.sh` from the template runs a superset of these and prints a

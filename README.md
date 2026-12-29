@@ -69,8 +69,13 @@ Persistent Claude config (auth, history, trust) on a host bind mount, created on
 the host by `initializeCommand` before the container exists;
 `CLAUDE_CONFIG_DIR` set so `.claude.json` lands inside it; the workspace trust
 dialog pre-accepted; bypass-permissions wired in **both** places it has to be;
-a pinned `workspaceFolder`; non-root user with UID remapping; `--init`; and a
+a pinned `workspaceFolder`; non-root user with UID remapping; no capabilities and
+no working `sudo`; `.devcontainer/` and `.git/hooks` read-only; `--init`; and a
 `postCreate.d/` runner overlays extend by dropping in a file.
+
+Two of those will surprise you. System packages can only be installed at build
+time ([gotchas #31](docs/gotchas.md)), and `.devcontainer/` can only be edited
+from the host ([#29](docs/gotchas.md)).
 
 Details and rationale: [base/README.md](base/README.md).
 
@@ -79,7 +84,6 @@ Details and rationale: [base/README.md](base/README.md).
 | Overlay | What it adds | Default |
 | --- | --- | --- |
 | [`firewall`](overlays/firewall/) | Default-deny egress with an allowlist, applied on every start | no |
-| [`docker-in-docker`](overlays/docker-in-docker/) | Docker inside the container — plus the root/bypass-permissions trap, spelled out | no |
 | [`git-ai-commit`](overlays/git-ai-commit/) | `prepare-commit-msg` hook that drafts messages from the staged diff | **yes** |
 | [`sibling-repos`](overlays/sibling-repos/) | Mount a neighbouring repo the project depends on | no |
 | [`persist-caches`](overlays/persist-caches/) | Shell history + package cache across rebuilds | **yes** |
@@ -96,7 +100,7 @@ Details and rationale: [base/README.md](base/README.md).
 justify every `ls`.** Bypass-permissions is on by default. That position is
 only honest if the container is actually bounded — which is why base mounts a
 *separate* `~/.claude` rather than your host one, why the firewall overlay
-exists, and why [docs/gotchas.md](docs/gotchas.md) says plainly which controls
+exists, why there is no Docker overlay ([#24](docs/gotchas.md)), and why [docs/gotchas.md](docs/gotchas.md) says plainly which controls
 stop being meaningful the moment you mount your home directory or hand over the
 host Docker socket.
 

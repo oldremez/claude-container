@@ -99,7 +99,7 @@ function deepMerge(base, fragment, conflicts = [], path = []) {
  *
  * Here `claudeCode` is not a nested object — the whole `claudeCode.x` string is
  * one key. Trying the longest candidate at each level handles both shapes, and
- * this specific path is the one the root-container fragment depends on.
+ * a fragment that $unsets such a setting would otherwise silently delete nothing.
  */
 function deletePath(node, parts) {
   for (let take = parts.length; take >= 1; take--) {
