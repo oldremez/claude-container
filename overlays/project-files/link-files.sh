@@ -19,9 +19,6 @@ warn() { echo "    project-files: warning: $*" >&2; }
 cd "$PROJECT"
 git rev-parse --git-dir >/dev/null || { echo "project-files: $PROJECT is not a git checkout" >&2; exit 1; }
 
-# A file name may contain characters that mean something in a pathspec, such as [id].
-export GIT_LITERAL_PATHSPECS=1
-
 # Hide a path from git, in the checkout's private ignore file. A link would only
 # expose a path, but a tool can replace the link with a real copy of the secret.
 hide_from_git() {
@@ -47,7 +44,9 @@ while IFS= read -r -d '' file; do
   rel="${file#"$FILES"/}"
   if [ "$(readlink -- "$rel" 2>/dev/null)" = "$file" ]; then
     :
-  elif git ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+  # Literal, because a name may contain pathspec characters, such as [id]. Not set for
+  # the whole script: `git check-ignore` refuses to run with it.
+  elif git --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
     warn "$rel is tracked by the project's git; not replaced"
     continue
   elif [ -e "$rel" ] || [ -L "$rel" ]; then

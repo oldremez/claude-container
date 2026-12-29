@@ -409,13 +409,20 @@ test('project-files: links, relinks, and never overwrites', () => {
   put(files, '.git/hooks/post-commit', 'evil');
   put(files, '.DS_Store', '');
 
+  put(project, '.gitignore', '.env*\n!.env.shown\n');
+  put(files, '.env.shown', 'x');
+  git('add', '.gitignore');
+
   const first = run();
+  // Only the path the project un-ignores; for the others the exclude file works.
+  assert.deepEqual(first.match(/\S+ is not ignored by git/g), ['.env.shown is not ignored by git']);
+  assert.ok(!read('.git/info/exclude').includes('.env.local'), 'already ignored by the project');
   for (const rel of linked) assert.ok(isLink(rel), rel);
   assert.match(first, /tracked\.json is tracked/);
   assert.match(first, /differs in the project differs/);
   assert.equal(read('tracked.json') + read('differs'), 'projectproject');
   assert.ok(!fs.existsSync(path.join(project, '.git/hooks/post-commit')), 'nothing may reach the project .git');
-  assert.equal(git('status', '--short', '--untracked-files=all'), 'A  tracked.json\n?? differs');
+  assert.equal(git('status', '--short', '--untracked-files=all'), 'A  .gitignore\nA  tracked.json\n?? .env.shown\n?? differs');
 
   // Edits go both ways, and a second run changes nothing.
   fs.writeFileSync(path.join(project, '.env.local'), 'from inside');
