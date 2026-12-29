@@ -1,4 +1,4 @@
-# Git sanity for a bind-mounted repo.
+# Let git work in the checkout, whoever owns it.
 #
 # safe.directory: with updateRemoteUserUID off, or on a host whose uid doesn't
 # match, git refuses to operate on a repo owned by another user ("detected

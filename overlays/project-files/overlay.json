@@ -3,10 +3,7 @@
   "title": "Untracked project files kept on the host",
   "question": "Does the project need files that are not in git (.env files, local certificates, small fixtures)? They would live on your machine next to the config, and be linked into the project. Or do you need its build output on the host?",
   "default": false,
-  "recommendedWhen": "The repo has an .env.example or reads an .env file, and the workspace type is volume: a clone does not contain those files. Also when a host application opens what the project builds.",
-  "requires": [],
-  "conflicts": [],
-  "workspaces": ["volume"],
+  "recommendedWhen": "The repo has an .env.example or reads an .env file: the container works on a fresh clone, which does not contain those files. Also when a host application opens what the project builds.",
   "files": [
     { "from": "link-files.sh", "to": ".devcontainer/link-files.sh", "mode": "0755" }
   ],

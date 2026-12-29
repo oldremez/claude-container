@@ -1,7 +1,6 @@
 # project-files — `.env` and other untracked files, kept on the host
 
-With a volume workspace the project is a fresh clone, so everything git ignores is
-missing: `.env` files, local certificates, small fixtures. This overlay keeps them in
+The project in the container is a fresh clone, so everything git ignores is missing: `.env` files, local certificates, small fixtures. This overlay keeps them in
 a folder next to the config, laid out like the project:
 
 ```
@@ -57,16 +56,16 @@ Apart from those directories, only files are linked. Symlinks in `files/` are ig
   deletes it, and so can the agent. Keep the values in a password manager.
 - **The agent can read all of it**, and without `firewall` it can send it anywhere.
   Use development keys with minimal rights.
-- **It gives the container a writable directory on the host**, which volume
-  workspaces otherwise avoid. Nothing on the host runs its contents by itself, with
+- **It gives the container a writable directory on the host**, which base
+  otherwise avoids, except for the agents' own data. Nothing on the host runs its contents by itself, with
   one exception: git. A repository planted in `files/` runs a command of its choice
   when git is used inside it ([gotchas #36](../../docs/gotchas.md)). So:
   - do not `cd` into `files/` on the host. Many shell prompts run git;
   - edit the files in the container, or on the host in an editor without git
     integration. The first version is safe to write with anything: no agent has
     been there yet;
-  - keep the `.vscode/settings.json` that the volume workspace ships. It turns git off in the VS Code window
-    of the config folder. It does not cover a window opened on the whole configs repo.
+  - keep the `.vscode/settings.json` that base ships. It turns git off in the VS Code window of the
+    config folder. It does not cover a window opened on the whole configs repo.
 - Some tools refuse symlinks or copy the link instead of the file, for example a
   Docker build context.
 - On first creation the links appear after the project's install command. An install
@@ -90,4 +89,4 @@ wherever it points.
 
 One or two variables: [`host-secrets`](../host-secrets/) keeps them out of any file.
 Large datasets the agent should not change: add a separate mount ending in
-`,readonly`. `bind` workspaces: the project folder on the host already has the files.
+`,readonly`.

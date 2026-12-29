@@ -1,7 +1,7 @@
 {
   // Creates the folder on the host, for the reason given in base: a missing bind
   // source stops the container from starting (gotchas #12). An empty folder is a
-  // valid state here, unlike for a sibling repo.
+  // valid state here.
   "initializeCommand": ["${localWorkspaceFolder}/files"],
 
   "mounts": [

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Assemble base + a workspace type + overlays into a real .devcontainer/ directory.
+// Assemble base + overlays into a real .devcontainer/ directory.
 //
 // This exists so CI can BUILD each variant for real. It is not the setup path
 // for humans — SETUP.md is, and an agent following it merges textually so the
@@ -8,8 +8,7 @@
 //
 // Usage:
 //   node tests/build-variant.js --overlays firewall,git-ai-commit --out /tmp/v1
-//   node tests/build-variant.js --workspace bind --out /tmp/v2     (default: volume)
-//   node tests/build-variant.js --list [--workspace bind]          (overlays that support it)
+//   node tests/build-variant.js --list
 
 const fs = require('fs');
 const path = require('path');
@@ -17,8 +16,12 @@ const { parseJsonc, applyFragment, findPlaceholders } = require('./merge');
 
 const ROOT = path.resolve(__dirname, '..');
 const OVERLAYS_DIR = path.join(ROOT, 'overlays');
-const WORKSPACES_DIR = path.join(ROOT, 'workspaces');
-const DEFAULT_WORKSPACE = 'volume';
+
+// Files that go next to .devcontainer/, not into it: base file → its name there.
+const CONFIG_FOLDER_FILES = {
+  'config-folder.gitignore': '.gitignore',
+  'config-folder.vscode-settings.json': '.vscode/settings.json',
+};
 
 // CI defaults. Deliberately boring and self-consistent: the point of a CI build
 // is to prove the assembly works, not to model anyone's real project.
@@ -26,54 +29,35 @@ const DEFAULT_PLACEHOLDERS = {
   '{{PROJECT_NAME}}': 'sample',
   '{{BASE_IMAGE}}': 'mcr.microsoft.com/devcontainers/javascript-node:24-bookworm',
   '{{REMOTE_USER}}': 'node',
-  '{{CLAUDE_CONFIG_HOST_DIR}}': '${localEnv:HOME}/.claude-containers/ci/sample',
   '{{FORWARD_PORTS}}': '3000',
   '{{VOLUME_PREFIX}}': 'ci-sample',
   // Public and small, so that CI performs a real clone without credentials.
   '{{CLONE_URL}}': 'https://github.com/oldremez/claude-container.git',
   '{{PUSH_URL}}': 'git@github.com:oldremez/claude-container.git',
   '{{PROJECT_INSTALL_CMD}}': 'echo "no dependencies to install"',
-  '{{SIBLING_REPO}}': 'sample-data',
-  '{{SIBLING_ENV_VAR}}': 'SAMPLE_DATA_DIR',
   '{{PACKAGE_CACHE_DIR}}': '/home/node/.npm',
   '{{SECRET_ENV_VAR}}': 'SAMPLE_TOKEN',
   '{{SECRET_ENV_VAR_LIST}}': 'SAMPLE_TOKEN',
   '{{LINKED_DIRS}}': 'smoke-build',
   '{{CODEX_VERSION}}': '0.180.0',
-  '{{CODEX_CONFIG_HOST_DIR}}': '${localEnv:HOME}/.codex-containers/ci/sample',
   '{{UV_PREWARM_COMMANDS}}': 'uvx cowsay --help >/dev/null 2>&1 || true',
   '{{BROWSER_DEPS_CMD}}': 'echo "browser deps skipped in CI"',
   '{{BROWSER_INSTALL_CMD}}': 'echo "browser install skipped in CI"',
 };
 
-// With a volume the opened folder holds only the config, so Claude's data can sit in
-// it, and Codex's. With bind that folder is the project, where a login token must not be.
-const WORKSPACE_PLACEHOLDERS = {
-  volume: { '{{CLAUDE_CONFIG_HOST_DIR}}': '${localWorkspaceFolder}/claude-data', '{{CODEX_CONFIG_HOST_DIR}}': '${localWorkspaceFolder}/codex-data' },
-};
-
-const listDirs = (dir) => fs
-  .readdirSync(dir, { withFileTypes: true })
+/** Every overlay on disk. */
+const listOverlays = () => fs
+  .readdirSync(OVERLAYS_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .map((d) => d.name)
   .sort();
 
-/** Every overlay, or only those that support the given workspace type. */
-function listOverlays(workspace) {
-  return listDirs(OVERLAYS_DIR).filter((id) => !workspace || supports(readOverlay(id).manifest, workspace));
-}
-const listWorkspaces = () => listDirs(WORKSPACES_DIR);
-
-// An overlay without a `workspaces` field works with every type.
-const supports = (manifest, workspace) => !manifest.workspaces || manifest.workspaces.includes(workspace);
-
-function readManifest(dir, file) {
-  const manifestPath = path.join(dir, file);
+function readOverlay(id) {
+  const dir = path.join(OVERLAYS_DIR, id);
+  const manifestPath = path.join(dir, 'overlay.json');
   if (!fs.existsSync(manifestPath)) throw new Error(`${manifestPath} does not exist`);
   return { dir, manifest: parseJsonc(fs.readFileSync(manifestPath, 'utf8')) };
 }
-const readOverlay = (id) => readManifest(path.join(OVERLAYS_DIR, id), 'overlay.json');
-const readWorkspace = (id) => readManifest(path.join(WORKSPACES_DIR, id), 'workspace.json');
 
 function substitute(text, placeholders) {
   let out = text;
@@ -106,8 +90,8 @@ function copyFile(from, to, mode, placeholders) {
 /**
  * @returns {{outDir: string, conflicts: Array, unresolved: Array}}
  */
-function build({ workspace = DEFAULT_WORKSPACE, overlays = [], out, placeholders = {} }) {
-  const ph = { ...DEFAULT_PLACEHOLDERS, ...WORKSPACE_PLACEHOLDERS[workspace], ...placeholders };
+function build({ overlays = [], out, placeholders = {} }) {
+  const ph = { ...DEFAULT_PLACEHOLDERS, ...placeholders };
   const dcDir = path.join(out, '.devcontainer');
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(dcDir, { recursive: true });
@@ -120,17 +104,19 @@ function build({ workspace = DEFAULT_WORKSPACE, overlays = [], out, placeholders
   for (const f of fs.readdirSync(path.join(ROOT, 'base/postCreate.d')).sort()) {
     copyFile(path.join(ROOT, 'base/postCreate.d', f), path.join(dcDir, 'postCreate.d', f), '644', ph);
   }
+  const features = path.join(ROOT, 'base/features');
+  for (const f of walkFiles(features)) {
+    copyFile(f, path.join(dcDir, 'features', path.relative(features, f)), f.endsWith('.sh') ? '755' : '644', ph);
+  }
+  for (const [from, to] of Object.entries(CONFIG_FOLDER_FILES)) {
+    copyFile(path.join(ROOT, 'base', from), path.join(out, to), '644', ph);
+  }
 
   const conflicts = [];
 
-  // --- workspace type, then overlays ---------------------------------------
-  const parts = [readWorkspace(workspace), ...overlays.map(readOverlay)];
-  for (const { dir, manifest } of parts) {
+  // --- overlays -----------------------------------------------------------
+  for (const { dir, manifest } of overlays.map(readOverlay)) {
     const id = manifest.id;
-    if (!supports(manifest, workspace)) {
-      throw new Error(`overlay "${id}" does not support the "${workspace}" workspace`);
-    }
-
     for (const file of manifest.files || []) {
       copyFile(path.join(dir, file.from), path.join(out, file.to), file.mode, ph);
     }
@@ -151,14 +137,13 @@ function build({ workspace = DEFAULT_WORKSPACE, overlays = [], out, placeholders
 
   // The record an update starts from; SETUP.md describes the format. Only the
   // placeholders this variant uses.
-  const used = new Set(['base', path.join('workspaces', workspace), ...overlays.map((o) => path.join('overlays', o))]
+  const used = new Set(['base', ...overlays.map((o) => path.join('overlays', o))]
     .flatMap((d) => walkFiles(path.join(ROOT, d)))
-    .filter((f) => !/README\.md$|(overlay|workspace)\.json$/.test(f))
+    .filter((f) => !/README\.md$|overlay\.json$/.test(f))
     .flatMap((f) => findPlaceholders(fs.readFileSync(f, 'utf8'))));
   fs.writeFileSync(path.join(dcDir, 'template.json'), JSON.stringify({
     template: 'https://github.com/oldremez/claude-container',
     commit: null, // real setups record the template commit; CI has no use for it
-    workspace,
     overlays,
     // Names without braces, so that the unresolved-placeholder check stays simple.
     values: Object.fromEntries([...used].sort().map((k) => [k.slice(2, -2), ph[k]])),
@@ -181,7 +166,7 @@ function build({ workspace = DEFAULT_WORKSPACE, overlays = [], out, placeholders
   return { outDir: out, conflicts, unresolved };
 }
 
-module.exports = { build, listOverlays, listWorkspaces, readOverlay, readWorkspace, DEFAULT_PLACEHOLDERS };
+module.exports = { build, listOverlays, readOverlay, DEFAULT_PLACEHOLDERS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -191,7 +176,7 @@ if (require.main === module) {
   };
 
   if (argv.includes('--list')) {
-    for (const id of listOverlays(arg('workspace'))) {
+    for (const id of listOverlays()) {
       const { manifest } = readOverlay(id);
       console.log(`${id.padEnd(20)} ${manifest.title}`);
     }
@@ -200,12 +185,11 @@ if (require.main === module) {
 
   const out = arg('out');
   if (!out) {
-    console.error('usage: build-variant.js --out <dir> [--workspace volume|bind] [--overlays a,b]');
+    console.error('usage: build-variant.js --out <dir> [--overlays a,b]');
     process.exit(2);
   }
 
   const result = build({
-    workspace: arg('workspace') || DEFAULT_WORKSPACE,
     overlays: (arg('overlays') || '').split(',').filter(Boolean),
     out: path.resolve(out),
   });

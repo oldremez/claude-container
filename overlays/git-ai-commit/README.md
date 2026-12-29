@@ -19,7 +19,7 @@ It bails out, in order, on:
 | `$2` is `message`/`commit`/`merge`/`squash` | `-m`/`-F`, `--amend`, merges and squashes already have a message — including automated commits from scripts. |
 | Non-comment text already in the file | You typed something. An explicit message always wins. |
 | Nothing staged | Nothing to describe. |
-| No `claude` on PATH | Committing from the host, or before auth. |
+| No `claude` on PATH | Before auth, or a broken install. |
 | Non-zero exit or empty output | Degrade quietly. |
 
 ## The VS Code half
@@ -40,13 +40,7 @@ doesn't describe a change it never saw.
 
 The hook runs from `/opt/devcontainer/githooks`, which is read-only, and
 `core.hooksPath` is set in the container's `~/.config/git/config`. Nothing is added
-to the project or to its `.git/config`, so commits made on the host are not drafted.
-
-Earlier versions put the hook in the project's `.githooks/` and the setting in
-`.git/config`, which made host git execute a directory the agent can write to
-([gotchas #30](../../docs/gotchas.md)). When updating such a repo, delete
-`.githooks/prepare-commit-msg` and run
-`git config --local --unset core.hooksPath` on the host.
+to the project or to its `.git/config`.
 
 If the repo already sets its own `core.hooksPath` (husky does), or your host's
 `~/.gitconfig` does, that value wins and this hook does not run. The other way round is worse, because it is silent:

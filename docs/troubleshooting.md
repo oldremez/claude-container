@@ -7,9 +7,8 @@ For a container that already exists and is misbehaving. Each row points at the
 
 | Symptom | Likely cause | See |
 | --- | --- | --- |
-| Logged out after every rebuild | `~/.claude` isn't mounted, or the config dir moved (old `~/claude-configs` vs `~/.claude-containers`) and the new one is a fresh, unauthenticated directory | #4, #12 |
-| Logged out after updating a volume config | Claude's data moved to `claude-data/`, and the container was opened before the old directory was moved there | `workspaces/volume` README |
-| Logged out after running the `~/claude-configs` migration | `~/.claude-containers` already existed, so `mv` nested the old directory at `~/.claude-containers/claude-configs` | #28 |
+| Logged out after every rebuild | `~/.claude` isn't mounted, or its source path changed and the new one is a fresh, unauthenticated directory | #4, #12 |
+| Logged out after updating a config | Claude's data belongs in `claude-data/`, and the container was opened before the old directory was moved there, or `mv` nested it one level too deep | base README, #28 |
 | Logged in, but prompt history and trust reset every rebuild | `CLAUDE_CONFIG_DIR` unset — `.claude.json` is landing beside the mount, not in it | #2 |
 | Everything vanished after a Docker/colima settings change | config was on a named volume, not a host bind | #4 |
 | Interactive session authenticated, spawned subprocess isn't | mount target isn't the real `$HOME/.claude` | #3 |
@@ -41,28 +40,24 @@ For a container that already exists and is misbehaving. Each row points at the
 
 | Symptom | Likely cause | See |
 | --- | --- | --- |
-| Container won't start: `bind source path does not exist` | a bind source is missing on the host — clone the sibling repo; for the config dir, check `initializeCommand` survived into the assembled config and spells the same path as the mount | #12 |
-| A mounted sibling repo is empty | someone `mkdir`-ed the missing source instead of cloning it, or the mount went through `-v` (wslc), which invents it | #12 |
-| Files created in the container are root-owned on the host | running as root, or `updateRemoteUserUID` off | #1 |
-| Container won't start: `mkdir: …/.git/hooks: Not a directory` | the checkout is a git worktree, where `.git` is a file; open the main checkout | #30 |
-| "Read-only file system" on `.devcontainer/`, including from `git checkout` or `git pull` | deliberate; make the change on the host | #29 |
-| `pre-commit install` or lefthook fails writing a hook | `.git/hooks` is read-only in the container; install on the host | #30 |
+| Container won't start: `bind source path does not exist` | a bind source is missing on the host; check that `initializeCommand` survived into the assembled config and spells the same path as the mount | #12 |
+| "Read-only file system" on `/opt/devcontainer` | deliberate; change the config in the configs repo and rebuild | #29 |
 | Create log: config dir "is not writable" | a root-owned bind source; `chown` it on the host | #12 |
 | Shell history or package cache not persisting | the volume is root-owned; remove it on the host and rebuild | #31 |
-| `git` says "detected dubious ownership" | uid mismatch on a bind-mounted repo; needs `safe.directory` | #18 |
+| `git` says "detected dubious ownership" | uid mismatch on the checkout; needs `safe.directory` | #18 |
 | `git commit` fails with "Author identity unknown" | something created `~/.gitconfig` before VS Code could copy the host's, or the container predates the host config. Rebuild; do not set an identity by hand | #32 |
 | Host git config changes do not show up in the container | the copy happens once per container; rebuild | #32 |
 | Commit fails while signing: `communication with agent failed`, `No private key found`, "Couldn't find key in agent" | the host's SSH agent (1Password) is closed or locked, or does not offer the signing key; run `/opt/devcontainer/git-doctor.sh` | #35 |
 | `git push` or `git commit` hangs with no output | an approval prompt is waiting on the host | #35 |
 | `Permission denied (publickey)` on a repo you have access to | the host's SSH agent is closed or locked; `ssh-add -l` tells | #35 |
-| Creation stops with `could not clone` | private repo, and the approval on the host was missed or the agent was locked; the message says what to run in the terminal, no rebuild needed | #35, `workspaces/volume` README |
-| `.env` is missing in a volume workspace, or an edit to it does not reach the host | ignored files are not in a clone; or a tool replaced the link with a real file. Run `/opt/devcontainer/link-files.sh`, it reports both | #36, project-files README |
+| Creation stops with `could not clone` | private repo, and the approval on the host was missed or the agent was locked; the message says what to run in the terminal, no rebuild needed | #35, base README |
+| `.env` is missing, or an edit to it does not reach the host | ignored files are not in a clone; or a tool replaced the link with a real file. Run `/opt/devcontainer/link-files.sh`, it reports both | #36, project-files README |
 | A file added to `files/` does not appear in the project | files are linked when VS Code connects. Reload the window, or run `/opt/devcontainer/link-files.sh` | project-files README |
 | Codex answers, but every command fails with `bwrap: No permissions to create new namespace` | its own sandbox cannot start in this container | #37, codex README |
 | Build output does not show up in `files/` on the host | the directory is not in `LINKED_DIRS`, or a tool replaced the link with a real directory. `/opt/devcontainer/link-files.sh` reports the second | project-files README |
-| The project's own `.devcontainer/` has no effect | expected with a volume workspace: the container comes from the folder you opened | `workspaces/volume` README |
+| The project's own `.devcontainer/` has no effect | expected: the container comes from the folder you opened | base README |
 | lefthook or pre-commit hooks stopped running | `git-ai-commit` redirects `core.hooksPath`; do not combine them | git-ai-commit README |
-| Volume workspace is empty or freshly cloned | the volume was removed, or its name changed in the config | #33 |
+| The project is empty or freshly cloned | the volume was removed, or its name changed in the config | #33 |
 | Commits are unexpectedly unsigned | `commit.gpgsign` did not reach the container | #32 |
 | `git verify-commit`: allowed signers file missing | affects verification only, not signing | #32 |
 | AI commit messages work in the terminal, not the Commit button | `git.useEditorAsCommitInput` is off | #19 |
@@ -72,7 +67,6 @@ For a container that already exists and is misbehaving. Each row points at the
 
 | Symptom | Likely cause | See |
 | --- | --- | --- |
-| Native module errors, or tests that only fail in the container | host-built `node_modules` came in over the bind mount | #17 |
 | "Executable doesn't exist at …" in e2e tests | the browser binary was never installed; `npm ci` only installs the library | #21 |
 | "Target closed" / "Browser has disconnected" mid-run | `/dev/shm` too small | #21 |
 | A `uvx` tool times out the first time and works after | first run downloads an interpreter | #22 |
@@ -97,4 +91,4 @@ grep -E 'CapBnd|NoNewPrivs' /proc/self/status   # all zeros and 1, except with t
 
 `tests/smoke.sh` from the template runs a superset of these and prints a
 pass/fail line for each — copy it in and run it from the workspace folder:
-`smoke.sh [base|firewall] [volume|bind]`.
+`smoke.sh [base|firewall]`.

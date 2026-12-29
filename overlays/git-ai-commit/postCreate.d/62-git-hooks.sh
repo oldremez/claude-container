@@ -8,8 +8,8 @@
 # project: the agent cannot change what runs on your commits, and a project you do
 # not own needs no extra files.
 #
-# NOT the repo's own config: with a bind-mounted workspace .git/config is shared
-# with the host, whose git would then use the setting too (gotchas #30).
+# NOT the repo's own config, which belongs to the project: a hook manager such as
+# husky keeps its own core.hooksPath there.
 #
 # And NOT --global: that creates ~/.gitconfig, which stops VS Code from copying
 # the host's identity and signing settings (gotchas #32). ~/.config/git/config is
@@ -24,13 +24,11 @@ if [ -x "$HOOKS_DIR/prepare-commit-msg" ]; then
   git config --file "$GIT_TEMPLATE_CONFIG" core.hooksPath "$HOOKS_DIR"
   echo "    git hooks: core.hooksPath=$HOOKS_DIR (this container only)"
 
-  # A repo-level value wins over this one. Either a hook manager (husky) owns it,
-  # or an earlier version of this snippet wrote it. Not removed here: only the user
-  # knows which, and the config is theirs.
+  # A repo-level value wins over this one. Usually a hook manager (husky) owns it.
+  # Not removed here: the config is the user's.
   LOCAL_HOOKS="$(git config --local core.hooksPath 2>/dev/null || true)"
   if [ -n "$LOCAL_HOOKS" ]; then
     echo "    warning: .git/config sets core.hooksPath=$LOCAL_HOOKS, so the commit-message hook will not run."
-    echo "             If this template set it, remove it: git config --local --unset core.hooksPath"
   fi
 else
   echo "    warning: $HOOKS_DIR/prepare-commit-msg is missing or not executable — the hook is not installed"

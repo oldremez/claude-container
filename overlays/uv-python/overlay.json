@@ -4,8 +4,6 @@
   "question": "Is the project Python, or does anything in it shell out to a Python tool via `uvx`?",
   "default": false,
   "recommendedWhen": "Python project, or the codebase calls `uvx <something>` at runtime.",
-  "requires": [],
-  "conflicts": [],
   "files": [],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/66-uv-prewarm.sh"],

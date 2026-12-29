@@ -16,9 +16,3 @@ for var in {{SECRET_ENV_VAR_LIST}}; do
     echo "    ok: $var is set"
   fi
 done
-
-# A .env file that lives only on the host is invisible here unless it is inside
-# the workspace (bind-mounted) or explicitly passed. Say so once.
-if [ -f "${WORKSPACE_FOLDER:-$PWD}/.env" ]; then
-  echo "    .env present in the workspace (bind-mounted from the host)"
-fi
