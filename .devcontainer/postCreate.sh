@@ -7,7 +7,8 @@
 # shell script are exactly what the overlay model exists to avoid.
 #
 # Anything that must run on EVERY container start (the egress firewall, for
-# instance) belongs in postStart.d/ instead — see overlays/firewall/.
+# instance) belongs in the overlay's postStartCommand instead, in its object form so
+# that several overlays can each add one — see overlays/firewall/.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

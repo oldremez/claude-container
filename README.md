@@ -13,7 +13,10 @@ that interviews you first.
 
 No agent has to run on your machine. This repo's own dev container is the workshop:
 
-1. Clone this repo, open it in VS Code, and choose "Reopen in Container".
+1. Clone this repo, open it in VS Code, and choose "Reopen in Container". The
+   container clones the repo again, into a Docker volume, and works there. Your clone
+   on the host only supplies the config: edits to it do not show up inside, and the
+   agent cannot change it.
 2. Create an empty private repo for your configs, and clone it on your machine.
 3. Ask the agent in the container:
 

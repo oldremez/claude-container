@@ -2,7 +2,7 @@
 # Check that commits made in this container will carry the right identity and
 # can be signed. Run it by hand when a commit or push fails:
 #
-#   .devcontainer/git-doctor.sh
+#   /opt/devcontainer/git-doctor.sh
 #
 # Read-only, and never asks the SSH agent for a signature, so it does not
 # trigger an approval prompt (Touch ID, hardware key). It lists the agent's
@@ -140,10 +140,11 @@ fi
 # --- repo-level surprises ----------------------------------------------------
 LOCAL="$(git config --local --name-only --get-regexp '^(user\.|commit\.gpgsign|gpg\.|core\.hookspath)' 2>/dev/null | sort -u | paste -sd' ' -)"
 if [ -n "$LOCAL" ]; then
-  warn "set in this repo's .git/config, overriding your own (and shared with the host): $LOCAL"
+  warn "set in this repo's .git/config, overriding your own: $LOCAL"
 fi
-if [ -d .githooks ] && [ "$(get core.hooksPath)" != ".githooks" ]; then
-  warn "core.hooksPath is '$(get core.hooksPath)', so the hooks in .githooks/ do not run"
+WANT_HOOKS="$(git config --file "${XDG_CONFIG_HOME:-$HOME/.config}/git/config" --get core.hooksPath 2>/dev/null)"
+if [ -n "$WANT_HOOKS" ] && [ "$(get core.hooksPath)" != "$WANT_HOOKS" ]; then
+  warn "core.hooksPath is '$(get core.hooksPath)', so the hooks in $WANT_HOOKS do not run"
 fi
 
 # --- push authentication -----------------------------------------------------

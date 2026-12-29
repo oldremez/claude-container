@@ -1,0 +1,6 @@
+{
+  "id": "workspace-volume",
+  "version": "1.0.0",
+  "name": "Workspace volume mount point",
+  "description": "Creates /workspaces/<project> in the image so that a new volume mounted there is writable"
+}
