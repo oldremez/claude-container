@@ -8,25 +8,21 @@ are ways out of the container that nobody has been hit by yet; those say
 Numbers are stable identifiers, referenced from code and other docs. They are not
 a ranking, and a new entry goes at the end.
 
-## Where the project's files live decides which of these apply
+## Why the project is in a volume
 
-There are two ways to give a container its workspace. Several entries below exist
-only because of the first one.
+The container could also get the project as a folder shared with the host. This template
+offered that until `1f5648e`. What the choice changes:
 
-| | **Bind mount** | **Volume** |
+| | **Folder on the host** | **Volume** (this template) |
 | --- | --- | --- |
-| The project is | a folder on the host, shared with the container | cloned into a Docker volume; the host has no copy |
-| You open in VS Code | the project folder | a folder holding only the config |
-| In the template | `workspaces/bind` | `workspaces/volume`, the default |
-| Host executes agent-written files (#29, #30) | possible, only partly prevented | no path for it: the host never sees them. `project-files` opens a narrow one (#36) |
+| Host executes agent-written files (#29, #30) | possible, only partly preventable | no path for it: the host never sees them. `project-files` opens a narrow one (#36) |
 | Untracked files such as `.env` (#36) | already there | not in the clone |
-| Host-built `node_modules` (#17), foreign ownership (#18), missing or root-owned source (#12) | apply | do not apply to the project; #12 still applies to the Claude config mount |
+| Host-built `node_modules` (#17) | gets in the way | cannot happen |
 | Unpushed work after losing the Docker VM's data (#33) | safe on the host | **gone** |
 | Host tools (Finder, another editor, host git) | work | do not see the project |
 
-Everything else applies to both. In particular neither one limits what the agent
-can send over the network, sign or push (#14, #18), and in both the config itself
-runs on the host when you open it (#34).
+What it does not change: what the agent can send over the network, sign or push (#14,
+#18), and that the config itself runs on the host when you open it (#34).
 
 ---
 
@@ -203,7 +199,7 @@ starts:
 
 ```
 docker: Error response from daemon: invalid mount config for type "bind":
-bind source path does not exist: /Users/you/.claude-containers/acme/jenga
+bind source path does not exist: /Users/you/configs/github.com/acme/jenga/claude-data
 ```
 
 **Cause:** the two Docker mount flags disagree about a source that isn't there.
@@ -226,11 +222,10 @@ unwritable, which is what an earlier root-owned one looks like. It cannot repair
 it: there is no sudo in the container (#26), so the `chown` is yours to run on the
 host.
 
-**Where it must NOT be applied:** `overlays/sibling-repos` deliberately does not
-`mkdir` its source. Creating an empty directory where a clone belongs
-manufactures by hand exactly the failure `-v` causes — a dependency that is
-present and empty, which surfaces as broken project behaviour far from its
-cause. A missing sibling should fail, loudly, saying what to clone.
+**Where it must NOT be applied:** to a mount that is supposed to have content, such as a
+checkout or a dataset. Creating an empty directory there manufactures by hand exactly the
+failure `-v` causes — a dependency that is present and empty, which surfaces as broken
+project behaviour far from its cause. It should fail, loudly, saying what is missing.
 
 ---
 
@@ -271,8 +266,7 @@ container no Docker access of either kind (#24), drops capabilities and setuid
 overlay.
 
 What remains open even then: the kernel is shared with the host (or with
-Docker's VM), project files you run on the host are agent-controlled (#30) unless
-the workspace is a volume, and VS Code forwards your SSH agent (#18, #35).
+Docker's VM), files the container writes to the host are agent-controlled (#36), and VS Code forwards your SSH agent (#18, #35).
 
 ---
 
@@ -303,19 +297,20 @@ simply never gets those tools, with no error.
 **Symptom:** native module errors, or a test suite that fails only in the
 container.
 
-**Cause:** the workspace is bind-mounted, so a `node_modules/` built on the
-host's platform comes along with it. The reverse happens too: after the container
-installs, the same directory is broken for the host. With a volume workspace
-there is only ever one platform.
+**Cause:** the project is a folder shared with the host, so a `node_modules/` built on
+the host's platform comes along with it. The reverse happens too: after the container
+installs, the same directory is broken for the host.
 
-**Where:** `base/postCreate.d/50-project-deps.sh` installs inside the container.
-For heavier stacks, consider a named volume over `node_modules/` as well.
+**Where:** cannot happen with this template: the project is in a volume, and there is only
+one platform. Kept because it is the first thing to hit someone who changes the workspace
+to a bind mount. For the same reason, do not list `node_modules` in `project-files`'
+linked directories.
 
 ---
 
 ## 18. Git in a container: ownership and identity
 
-- **`safe.directory`** — a uid mismatch on a bind-mounted repo makes git refuse
+- **`safe.directory`** — a checkout owned by another uid makes git refuse
   to operate ("detected dubious ownership"), and every git call an agent makes
   fails with a message that reads like a bug in the code.
 - **Identity** — the VS Code extension copies the host's `~/.gitconfig` into the
@@ -465,23 +460,19 @@ a headless/CI container needs `ANTHROPIC_API_KEY` (or a token from
 
 ## 28. `mv old new` nests when `new` already exists
 
-**Symptom:** you ran the documented `mv ~/claude-configs ~/.claude-containers`,
-it succeeded, and the container is still logged out once its mount points at the
-new location.
+**Symptom:** you moved Claude's data to where a new config expects it, for example `mv
+~/.claude-containers/acme/jenga claude-data`. It succeeded, and the container is still
+logged out.
 
-**Cause:** `mv` onto an existing directory moves the source *inside* it. The
-result is `~/.claude-containers/claude-configs/<org>/<repo>`, a path no mount
-references, and the exit code is 0. Setting up any container with the current
-template creates `~/.claude-containers`, because `initializeCommand` runs
-`mkdir -p` (#12), so anyone who does that before migrating hits this.
+**Cause:** `mv` onto an existing directory moves the source *inside* it. The result is
+`claude-data/jenga/`, a path no mount references, and the exit code is 0. Opening the
+container once with the new config is enough to create `claude-data/`, because
+`initializeCommand` runs `mkdir -p` (#12).
 
-**Recovery:** nothing is lost. The old tree is intact one level too deep; move
-its entries up individually. Where a destination already exists, look at both
-before choosing: each may hold its own live login and history.
+**Recovery:** nothing is lost. The old directory is intact one level too deep. Look at
+both before choosing: each may hold its own live login and history.
 
-**Where:** the migration notes in `README.md` and `SETUP.md` state the precondition;
-nothing checks it for you. The command for `claude-data/`, in `workspaces/volume`,
-tests for the target first.
+**Where:** the command in `base/README.md` tests for the target first.
 
 ---
 
@@ -491,35 +482,22 @@ tests for the target first.
 you open the container something runs on your machine, as you.
 
 **Cause:** `initializeCommand` executes on the **host**, on every start (#13),
-and the workspace is a writable bind mount. `mounts` and `runArgs` in the same
-file are as bad: they can mount your home directory or ask for `--privileged` on
-the next rebuild.
+so an agent that can write the file can run anything as you. `mounts` and `runArgs` in the
+same file are as bad: they can mount your home directory or ask for `--privileged` on the
+next rebuild.
 
-**Where:** base mounts the config read-only at `/opt/devcontainer`, and everything
-runs from there. `workspaces/bind` also mounts it read-only over the workspace's own
-`.devcontainer/`. Being a mount point, that cannot be renamed away and replaced: it
-fails with "Device or resource busy".
+**Where:** the opened folder contains only the config, and base mounts it read-only at
+`/opt/devcontainer`. The agent has no writable path to anything the host reads as a
+config.
 
-**What it costs with a bind mount:** `.devcontainer/` can only be changed from the
-host. In the container an edit fails with "Read-only file system", and so does a `git
-checkout`, `git pull` or `git stash` that touches those files. Do that operation
-on the host. An agent that maintains configs works on a separate clone inside its
-own container and pushes the result; it does not need the host, or this mount.
+**What it costs:** the config is changed on the host or, better, by the agent that
+maintains your configs, in a clone of its own whose pushes you review (#34).
 
-**What it does not cover:**
-
-- The agent can commit a change to `.devcontainer/` without touching the working
-  tree, or push one to a branch. Review diffs to this directory before you check
-  them out and reopen the container (#34).
-- A `.devcontainer.json` in the project root is a valid config location as well,
-  and the root is writable. The CLI prefers `.devcontainer/devcontainer.json` when
-  both exist (checked with 0.93.0), so it has no effect while that file is there.
-  It does take effect in a project whose config lives elsewhere, even if you mount
-  an empty read-only `.devcontainer/` over it. That is one reason not to pair an
-  external config with a bind-mounted project.
-
-**With a volume workspace** the opened folder contains only the config, and it is
-mounted read-only. The agent has no writable path to anything the host reads.
+**If you mount the project from the host instead**, a read-only mount over its
+`.devcontainer/` is not enough. The agent can commit a change to it without touching the
+working tree. And a `.devcontainer.json` in the project root is a valid config location as
+well: the CLI prefers `.devcontainer/devcontainer.json` when both exist (checked with
+0.93.0), but in a project whose config lives elsewhere it does take effect.
 
 ---
 
@@ -528,7 +506,7 @@ mounted read-only. The agent has no writable path to anything the host reads.
 **Symptom:** none visible. You run `git status` or `git commit` on the host, in a
 checkout an agent has worked in, and a program from that checkout runs as you.
 
-**Cause:** `.git/` is shared over the bind mount, and git treats much of it as
+**Cause:** the checkout is shared with the host, and git treats much of `.git/` as
 trusted configuration. Each of these was checked with git 2.56:
 
 | Written by the agent | What host git does |
@@ -541,29 +519,18 @@ trusted configuration. Each of these was checked with git 2.56:
 An editor that runs git in the background triggers the `git status` case without
 you typing anything.
 
-**Where:** `workspaces/bind` mounts `.git/hooks` read-only. **That blocks the first row only.**
-It stops hooks from being installed there by accident or by a simple attack, not
-by one aimed at git. Making all of `.git/` read-only would close the rest, and
-would also stop the agent from committing.
+Mounting `.git/hooks` read-only blocks the first row only. Making all of `.git/`
+read-only would close the rest, and would also stop the agent from committing.
 
-`overlays/git-ai-commit` used to write `core.hooksPath=.githooks` into
-`.git/config`, which made host git execute an agent-writable directory. It now
-writes to `~/.config/git/config` in the container (#32), and the hook itself ships in
-the read-only config. A checkout set up before that change
-still has the old value: run `git config --local --unset core.hooksPath` on the
-host.
+**What closes it:** the volume. The host has no `.git` to run git in, hook managers can
+write their config freely, and nobody has to remember a rule. The price is #33.
 
-**What the hooks mount costs:** tools that install into `.git/hooks`
-(`pre-commit install`, lefthook) fail inside the container. Run them on the host.
+The same reasoning covers anything else you would run on the host from a shared
+checkout: `package.json` scripts, a `Makefile`, `.vscode/tasks.json`. In a checkout from
+before the move, look at `git config --local core.hooksPath` before using git there: an
+early version of this template set it to `.githooks`, a directory the agent could write to.
 
-**What actually closes it:** a volume workspace. The host has no `.git` to run git
-in, hook managers can write their config freely, and nobody has to remember a
-rule. The price is #33.
-
-With a bind mount it takes discipline instead: no git on the host in that
-checkout. Commit in the container, and review and merge from a separate clone or
-on the forge. The same reasoning covers anything else you run on the host from
-the workspace: `package.json` scripts, a `Makefile`, `.vscode/tasks.json`.
+**Where:** `workspaceMount` in `base/devcontainer.json`.
 
 ---
 
@@ -597,7 +564,7 @@ later does not repair a volume that already has content.
 
 **Where:** `overlays/browser-testing/features/browser-deps`,
 `overlays/persist-caches/features/cache-dirs`,
-`workspaces/volume/features/workspace-volume`.
+`base/features/workspace-volume`.
 
 ---
 
@@ -643,7 +610,7 @@ point at a host binary. VS Code copies the allowed signers file as well.
 
 ---
 
-## 33. In a volume workspace, unpushed work exists in one place
+## 33. Unpushed work exists in one place
 
 **Symptom:** the project is empty, or freshly cloned, after some Docker
 housekeeping. Commits, branches and uncommitted changes that were never pushed are
@@ -667,7 +634,7 @@ git status --short; git stash list; git log --branches --not --remotes --oneline
 same name share one checkout, silently. Include the owner, not just the project:
 `<owner>-<repo>-workspaces`.
 
-**Where:** `workspaces/volume/postCreate.d/15-clone-repo.sh` clones only into an empty
+**Where:** `base/postCreate.d/15-clone-repo.sh` clones only into an empty
 directory, and never fetches or resets a checkout that is there. Nothing backs the
 volume up for you.
 
@@ -728,10 +695,10 @@ empty and working agent.
 
 ---
 
-## 36. A volume workspace has no `.env`, and sharing one opens a way back to the host
+## 36. A clone has no `.env`, and sharing one opens a way back to the host
 
-**Symptom:** the project worked in a bind-mounted container, and in a volume one it
-starts without its configuration. Or `.env` was mounted into the container by itself,
+**Symptom:** the project works in your own checkout, and in the container it starts
+without its configuration. Or `.env` was mounted into the container by itself,
 and now saving it fails with "Device or resource busy", or an edit on the host never
 shows up inside.
 
@@ -750,11 +717,10 @@ the directory itself it runs the command. You do not have to type it: shell prom
 do, and VS Code by default looks for repositories in subfolders and around open files.
 
 The same holds for `claude-data/`, Claude Code's own directory, which the container has
-to write to. Only its place changed: under `~/.claude-containers` it was equally
-writable, but not below a folder you open in VS Code.
+to write to.
 
-**Where:** `workspaces/volume` ignores both directories in a `.gitignore` the container
-cannot write to, and turns VS Code's git off for the config folder's window.
+**Where:** base ignores these directories in a `.gitignore` the container cannot write
+to (`config-folder.gitignore`), and turns VS Code's git off for the config folder's window.
 `overlays/project-files` mounts `files/` and links from it. The rest is a rule for the
 person: do not work inside `files/` or `claude-data/` on the host.
 

@@ -7,7 +7,7 @@
     "test": "node --test tests/*.test.js",
     "build": "node tests/build-variant.js",
     "list": "node tests/build-variant.js --list",
-    "lint:sh": "shellcheck -e SC1091,SC2148 $(git ls-files '*.sh' 'overlays/*/githooks/*')"
+    "lint:sh": "tests/lint.sh"
   },
   "engines": {
     "node": ">=20"

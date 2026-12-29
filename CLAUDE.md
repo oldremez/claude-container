@@ -7,7 +7,7 @@ instead — stop reading this file.
 ## What this repo is
 
 A dev container template for agent-driven development, structured as a **base
-layer, one of two workspace types, and opt-in overlays**, assembled by an agent that
+layer and opt-in overlays**, assembled by an agent that
 follows `SETUP.md`. This repo's own container is where that agent runs. Its
 `.devcontainer/` is an assembled config like any other, on a volume workspace: editing
 it here changes nothing until the edit is pushed, reviewed, pulled on the host and the
@@ -36,7 +36,6 @@ a tool that drops them.
 
 ```
 base/          Everything an agent container always needs. Nothing optional.
-workspaces/    volume (default) or bind. Exactly one is merged, before the overlays.
 overlays/<id>/ One concern each. Self-contained: manifest + fragment + snippets + README.
 docs/          gotchas.md (why) and troubleshooting.md (symptom → cause).
 tests/         Drift guards + merge-rule unit tests + in-container smoke test.
@@ -56,13 +55,13 @@ version of this section.
 
 1. Every overlay directory has `overlay.json` + `README.md`, and the manifest's
    `id` matches the directory name.
-2. The same holds for `workspaces/<type>/` with `workspace.json`. Every path a manifest declares (`files[]`, `postCreate[]`, `fragment`)
+2. Every path a manifest declares (`files[]`, `postCreate[]`, `fragment`)
    exists.
-3. `postCreate.d/` numbering: base and workspace types own `10`–`59`, overlays own `60`–`89`, and
+3. `postCreate.d/` numbering: base owns `10`–`59`, overlays own `60`–`89`, and
    no number is used twice. **The prefix is the ordering contract** — an
    overlay that must run after another's snippet says so with its number.
 4. Every `{{PLACEHOLDER}}` is documented: base's in `base/README.md`, an
-   overlay's or workspace type's in its manifest's `placeholders[]`.
+   overlay's in its manifest's `placeholders[]`.
 5. Every overlay id appears in both `README.md` and `SETUP.md`. Adding an
    overlay without telling the setup agent about it means it never gets used.
 6. Every shell file passes `bash -n`; every JSON/JSONC file parses.
@@ -75,16 +74,13 @@ version of this section.
    a particular owner on a directory ships a local build-time feature instead
    (gotchas #31).
 10. The config is mounted read-only at `/opt/devcontainer` in every variant, and
-    scripts run from there. With `volume` the Claude config is the only writable bind
-    mount, plus `/opt/project-files` and `~/.codex` with the `project-files` and `codex`
-    overlays. With `bind`, `.devcontainer` and `.git/hooks` are also read-only over the
-    workspace (gotchas #29, #30).
+    scripts run from there. The project is in a volume. The Claude config is the only
+    writable bind mount, plus `/opt/project-files` and `~/.codex` with the
+    `project-files` and `codex` overlays (gotchas #29, #30).
 11. No shipped script creates `~/.gitconfig` or writes `.git/config`. Template git
     settings go to `~/.config/git/config` (gotchas #30, #32).
 12. No secrets anywhere, and no developer's identity or public keys either.
-
-13. An overlay works with both workspace types, or lists the ones it supports in
-    `workspaces` in its manifest. It must not add files to the project itself.
+13. An overlay must not add files to the project itself.
 14. `postStartCommand` and `postAttachCommand` are always objects keyed by overlay id.
     As a string, the last overlay merged would silently replace the others'.
 
@@ -142,25 +138,7 @@ fact is a trap for the next reader.
 A `build` failure that `checks` didn't catch usually means a claim was made in
 prose but never asserted anywhere. Add the assertion as part of the fix.
 
-### Known problem: `npm run lint:sh` always fails
-
-**Symptom:** a wall of SC1054/SC1056/SC1083 errors, on a clean checkout.
-
-**Cause:** the script lints the raw templates, and a placeholder in command
-position (`{{UV_PREWARM_COMMANDS}}`) is not parseable shell. CI does not use
-this script; it lints the assembled output, where placeholders are resolved.
-
-Until the script is fixed, do not read its failure as a problem with your
-change. Run what CI runs:
-
-```bash
-for w in volume bind; do
-  node tests/build-variant.js --workspace "$w" --out "/tmp/v-$w-all" \
-    --overlays "$(node tests/build-variant.js --list --workspace "$w" | awk '{print $1}' | paste -sd, -)"
-done
-shellcheck -e SC1091,SC2148 \
-  $(find /tmp/v-volume-all /tmp/v-bind-all -name '*.sh' -o -name 'prepare-commit-msg') tests/smoke.sh
-```
+Run `npm test` and `npm run lint:sh` before pushing; `checks` runs the same two.
 
 ## Committing to this repo
 
@@ -176,6 +154,10 @@ did not arrive, not that signing is optional.
 
 ## Things deliberately NOT here
 
+- **A project folder shared with the host.** Offered as `workspaces/bind` until `1f5648e`.
+  The host executes parts of such a folder, and a read-only mount can only cover some of
+  them (gotchas #30). Showing build output on the host is covered by `project-files`.
+  Lost: projects that need a host toolchain.
 - **Docker inside the container.** Removed, not forgotten: both ways of providing
   it undo the boundary that bypass-permissions relies on (gotchas #24).
 - **A `bin/apply.sh` installer.** Setup is an interview, not a copy: the right

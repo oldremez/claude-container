@@ -21,30 +21,10 @@ jobs:
       - name: Unit + drift-guard tests
         run: node --test tests/*.test.js
 
-      - name: Assemble every variant (fails on unresolved placeholders)
-        run: |
-          for w in volume bind; do
-            node tests/build-variant.js --workspace "$w" --out "/tmp/v-$w-base"
-            node tests/build-variant.js --workspace "$w" --out "/tmp/v-$w-all" \
-              --overlays "$(node tests/build-variant.js --list --workspace "$w" | awk '{print $1}' | paste -sd, -)"
-          done
-
-      - name: shellcheck
+      - name: Assemble with every overlay (fails on unresolved placeholders), then shellcheck
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          # Lint the ASSEMBLED scripts, not the raw templates: a template with a
-          # placeholder in command position ({{PROJECT_INSTALL_CMD}}) is not
-          # parseable shell, and stubbing it out would mean linting something
-          # nobody ever runs. Together the v-*-all variants contain every
-          # snippet, resolved.
-          #
-          # SC1091: snippets are sourced from postCreate.sh, so their
-          #         dependencies aren't resolvable in isolation.
-          # SC2148: snippets have no shebang by design — they are sourced, and a
-          #         shebang would wrongly suggest they can be executed directly.
-          shellcheck -e SC1091,SC2148 \
-            $(find /tmp/v-volume-all /tmp/v-bind-all -name '*.sh' -o -name 'prepare-commit-msg') \
-            tests/smoke.sh
+          tests/lint.sh
 
   # The expensive half: actually build the container and assert the claims the
   # template makes about it. A template that only lints is a template that
@@ -57,21 +37,14 @@ jobs:
       matrix:
         include:
           - name: minimal
-            workspace: volume
             overlays: ''
             smoke: base
           - name: typical
-            workspace: volume
             overlays: 'git-ai-commit,persist-caches,project-files,codex'
             smoke: base
           - name: firewalled
-            workspace: volume
             overlays: 'firewall,persist-caches,project-files'
             smoke: firewall
-          - name: bind
-            workspace: bind
-            overlays: 'git-ai-commit'
-            smoke: base
     steps:
       - uses: actions/checkout@v4
 
@@ -83,12 +56,8 @@ jobs:
         run: |
           node tests/build-variant.js \
             --out fixture \
-            --workspace "${{ matrix.workspace }}" \
             --overlays "${{ matrix.overlays }}"
-          # With a bind mount the fixture is the project itself: a git repo, which
-          # the .git/hooks mount assumes. With a volume it holds only the config,
-          # and the container clones a real repo.
-          if [ "${{ matrix.workspace }}" = bind ]; then git init -q fixture; fi
+          # The fixture holds only the config; the container clones a real repo.
           # Only in one variant: in the other, initializeCommand has to create files/.
           if [ "${{ matrix.name }}" = typical ]; then mkdir fixture/files; echo X=1 > fixture/files/.env.ci; fi
           # No mkdir of the Claude config dir here, deliberately: creating it by
@@ -105,10 +74,8 @@ jobs:
           # Establishes the precondition the next two steps depend on: if the
           # directory were already there, the build would pass whether or not
           # initializeCommand does anything.
-          if [ "${{ matrix.workspace }}" = bind ]; then dir="$HOME/.claude-containers/ci/sample"; else dir=fixture/claude-data; fi
-          echo "CLAUDE_DATA=$dir" >> "$GITHUB_ENV"
-          if [ -e "$dir" ]; then
-            echo "precondition failed: $dir already exists" >&2
+          if [ -e fixture/claude-data ]; then
+            echo "precondition failed: fixture/claude-data already exists" >&2
             exit 1
           fi
 
@@ -119,7 +86,7 @@ jobs:
           push: never
           # Runs after the container is created AND started, so postStart
           # (i.e. the firewall) has already applied by the time this executes.
-          runCmd: /opt/devcontainer/smoke.sh ${{ matrix.smoke }} ${{ matrix.workspace }}
+          runCmd: /opt/devcontainer/smoke.sh ${{ matrix.smoke }}
 
       - name: initializeCommand created the config bind source
         run: |
@@ -127,8 +94,8 @@ jobs:
           # refuses a missing bind source, so a broken initializeCommand fails
           # the previous step outright. This turns "the container started" into
           # a named assertion about the path (docs/gotchas.md #12).
-          test -d "$CLAUDE_DATA" \
+          test -d fixture/claude-data \
             || { echo "initializeCommand did not create the config dir" >&2; exit 1; }
           # The mount really is this directory: postCreate wrote the trust state there.
-          test -f "$CLAUDE_DATA/.claude.json" \
-            || { echo "$CLAUDE_DATA is not what the container used" >&2; exit 1; }
+          test -f fixture/claude-data/.claude.json \
+            || { echo "fixture/claude-data is not what the container used" >&2; exit 1; }

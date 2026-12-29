@@ -4,8 +4,6 @@
   "question": "Keep bash history and the package-manager cache across container rebuilds (named volumes)?",
   "default": true,
   "recommendedWhen": "Always, unless disk on the Docker VM is tight.",
-  "requires": [],
-  "conflicts": [],
   "files": [
     { "from": "features/cache-dirs/devcontainer-feature.json", "to": ".devcontainer/features/cache-dirs/devcontainer-feature.json", "mode": "0644" },
     { "from": "features/cache-dirs/install.sh", "to": ".devcontainer/features/cache-dirs/install.sh", "mode": "0755" }

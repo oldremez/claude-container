@@ -14,7 +14,7 @@
 
 You are setting up a development container for a repository so that a coding
 agent can work in it productively and safely. The template you are working from
-is a **base layer, one of two workspace types, and opt-in overlays**; your job is
+is a **base layer and opt-in overlays**; your job is
 to interview the user, assemble the right combination, and report honestly on what
 you did and what is left for a human to do.
 
@@ -61,15 +61,15 @@ host opens has had no review.
 ## Step 0 — get the target, then read the template
 
 Clone the target repo, and the configs repo if there is one, into `/workspaces/`.
-If a clone is already there, fetch and check it for unpushed work first. Paths below such as `base/…` and `workspaces/…` are in this template's
+If a clone is already there, fetch and check it for unpushed work first. Paths below such as `base/…` are in this template's
 checkout. Check that it is current, because the gotchas list is the part that
 changes.
 
 Read, in this order:
 
 - `README.md` — the layout and the overlay list.
-- `base/README.md` — what base gives you and why each key is there.
-- `workspaces/volume/README.md` and `workspaces/bind/README.md` — what each costs.
+- `base/README.md` — what base gives you, why each key is there, and what it costs that
+  the project lives in a volume.
 - `docs/gotchas.md` — the catalogue of failure modes. Most of your judgment
   calls in Step 2 are answered here.
 - The `README.md` of each overlay whose question the user answers "yes" to.
@@ -84,7 +84,7 @@ Determine, from the repo itself, and state what you found:
 | Package manager + install command | lockfile name (`package-lock.json` → `npm ci`, `pnpm-lock.yaml` → `pnpm install --frozen-lockfile`, `uv.lock` → `uv sync`, …) |
 | Repo/project name | directory name, `package.json` `name`, git remote |
 | Ports the project serves on | `server.js`/`main.py`/`docker-compose.yml`, README, `PORT` defaults |
-| Existing `.devcontainer/` | if present, read it — you are merging, not replacing |
+| Existing `.devcontainer/` | if present, read it for the packages and services the project needs. The container will not use it |
 | Existing `.mcp.json`, `.claude/`, `.githooks/`, `.husky/`, `lefthook.yml` | tells you which overlays are already half-configured |
 | Can the project set itself up without a dev container? | setup scripts, a `Dockerfile` for its tools, the CI workflow. If only its `.devcontainer/` knows how, see "When the project needs its own image" in Step 2 |
 | Test command | `package.json` scripts, `Makefile`, CI workflow |
@@ -104,38 +104,40 @@ the recommendation and the cost, not just the option.
 
 | # | Question | Default |
 | --- | --- | --- |
-| 0 | Workspace type: `volume` or `bind`? | **`volume`** — see below |
 | 1 | Base image? | derived from Step 1; must already contain the language runtime **and** Node (the `claude-code` feature installs via npm and will fail on an image with neither) |
 | 2 | Container user name? | `node` for JS images, `vscode` for most others |
-| 3 | Host directory for the persisted Claude config? | do not ask. `volume`: `${localWorkspaceFolder}/claude-data`. `bind`: `${localEnv:HOME}/.claude-containers/<org>/<repo>`, or without `<org>/` when the repo has no git remote |
-| 4 | Ports to forward? | from Step 1 |
-| 5 | Dependency install command? | from Step 1 |
-| 6 | Enable bypass-permissions (no per-tool approval prompts)? | **yes** — the container is the boundary. Say plainly that this lets the agent run any command inside the container without asking. |
+| 3 | Ports to forward? | from Step 1 |
+| 4 | Dependency install command? | from Step 1 |
+| 5 | Enable bypass-permissions (no per-tool approval prompts)? | **yes** — the container is the boundary. Say plainly that this lets the agent run any command inside the container without asking. |
 
-**Question 0** decides where the project's files live, and where the config goes:
+The project is cloned into a Docker volume by the container, and the config goes to the
+configs repo, `github.com/<owner>/<repo>/.devcontainer/`. The user opens that folder, not a
+clone of the project. Say plainly what this means: unpushed work exists only in the volume
+(gotchas #33), and programs on the host do not see the project.
 
-| | `volume` (default) | `bind` |
-| --- | --- | --- |
-| Project files | cloned into a Docker volume by the container | the user's own folder, bind-mounted |
-| Config goes to | the configs repo, `github.com/<owner>/<repo>/.devcontainer/` | the project itself, `.devcontainer/` |
-| The user opens | that config folder | the project folder |
-| Say this plainly | unpushed work exists only in the volume (gotchas #33) | the host can execute what the agent writes (gotchas #30) |
+If the project can only be built with a host toolchain, such as Xcode, say that this
+template does not fit it, and stop. Do not work around it by mounting the project from the
+host: then the host can execute what the agent writes (gotchas #30).
 
-Recommend `bind` only if something on the host must see the files. For a repo the
-user cannot commit to, `volume` is the only option. The configs repo should be
-private, since its folder names list what the user works on, and separate from this
-template (gotchas #34). If the user has none, ask them to create an empty one.
+The configs repo should be private, since its folder names list what the user works on,
+and separate from this template (gotchas #34). If the user has none, ask them to create an
+empty one.
 
-For `volume`, also settle `{{CLONE_URL}}` (HTTPS for a public repo, SSH for a
-private one) and `{{PUSH_URL}}`. `{{VOLUME_PREFIX}}` is `<owner>-<repo>` in
-lowercase; do not ask, but do not shorten it either. Two configs with the same
-prefix share a checkout.
+Also settle `{{CLONE_URL}}` (HTTPS for a public repo, SSH for a private one) and
+`{{PUSH_URL}}`. `{{VOLUME_PREFIX}}` is `<owner>-<repo>` in lowercase; do not ask, but do not
+shorten it either. Two configs with the same prefix share a checkout.
+
+Claude's login and transcripts go to `claude-data/` in the config folder. Do not ask, and do
+not offer a path under `~/.claude`, which Claude Code manages itself. If the user already
+has a container for this repo that keeps them elsewhere, tell them to move that directory
+**before** opening the new config. The command is in `base/README.md`. Otherwise the
+container starts logged out.
 
 #### When the project needs its own image
 
 The project says how it is built and tested; the dev container only calls that and adds
 the agent and its limits. Usually a published image (question 1) and the install command
-(question 5) are enough. They are not when the project needs system packages, because
+(question 4) are enough. They are not when the project needs system packages, because
 those cannot be installed in the running container (gotchas #31).
 
 If the only description of these tools is the project's `.devcontainer/`, do not move it
@@ -148,8 +150,7 @@ the way to build it. Propose this instead, and get a yes, because it changes the
 2. **In the config:** `build` instead of `image`, with a `Dockerfile` that starts `FROM`
    the project's image and adds Node, git and what else the agent needs.
 
-With `bind`, the project's folder is on the host and can be built from directly. With
-`volume` the host has no copy of it, so the config also needs:
+The host has no copy of the project to build from, so the config also needs:
 
 - **A host script in `initializeCommand`** that clones the project and builds the image if
   there is none. Not on every start: that would ask for the SSH key each time. Pipe the
@@ -169,42 +170,6 @@ This is not an overlay yet: one project uses it. Creation and the comparison are
 there on macOS with Colima. The rebuild after a mark, and the refusal, were tested only
 against a fake `docker`.
 
-Do not offer a path under `~/.claude`. That directory is Claude Code's own, and
-it is actively managed — a scheduled cleanup pass, its own `backups/` — under
-rules that are a versioned implementation detail. Container state does not go
-inside it.
-
-On question 3 with `volume`: `claude-data/` in the config folder holds a login token and
-transcripts. The workspace type ships the `.gitignore` for it; check that it is there. If
-the folder the user will open is a clone of the project, use the `bind` path instead
-(`workspaces/volume/README.md`). If an older config of this repo used
-`~/.claude-containers/…`, tell the user to move that directory **before** opening the new
-config. The command is in the same README. Otherwise the container starts logged out.
-
-With `bind`, check whether the user already has the pre-`.claude-containers`
-location and say so if they do:
-
-```bash
-ls -d ~/claude-configs 2>/dev/null && echo "old convention — see the migration note below"
-```
-
-If it exists, it holds live OAuth credentials. Tell them to move it rather than
-letting a new path be created alongside it, which logs every existing container
-out with no explanation:
-
-```bash
-mv ~/claude-configs ~/.claude-containers
-```
-
-That command is only correct when `~/.claude-containers` does **not** exist. If
-both directories exist, `mv` nests the old one inside the new one and exits 0
-(gotchas #28). Check with `ls -d ~/.claude-containers`; if it is there, do not
-offer the command above. List both directories and agree with the user on a
-per-entry move instead.
-
-Ask before running it, and leave any config dir belonging to a *different* repo
-alone — this is one move of a shared directory, not a per-repo step.
-
 ### Per overlay
 
 For each directory under `overlays/`, read its `overlay.json` and ask the
@@ -214,7 +179,6 @@ For each directory under `overlays/`, read its `overlay.json` and ask the
 | --- | --- | --- |
 | `firewall` | default-deny egress allowlist | no |
 | `git-ai-commit` | AI-drafted commit messages | yes |
-| `sibling-repos` | mount a neighbouring repo | no |
 | `persist-caches` | shell history + package cache volumes | yes |
 | `mcp-servers` | project MCP servers pre-enabled | no |
 | `project-files` | `.env` and other untracked files, linked in from the host | no; yes if the project reads any |
@@ -230,33 +194,27 @@ Then apply these **decision rules**, and tell the user when one fires:
   VM. Do not add the docker-in-docker feature or mount the Docker socket yourself.
 - If anything needs a system package → install it at build time, with a published
   feature or a local one (gotchas #31). `sudo` and `apt-get` do not work in the
-  running container, so check the install command from question 5 for them too.
+  running container, so check the install command from question 4 for them too.
 - If `firewall` is chosen → say that it gives back part of base's hardening: sudo
   for one script, and ten capabilities (`overlays/firewall/README.md`).
-- If an overlay's manifest has a `workspaces` list without the chosen type → do not
-  offer it. `sibling-repos` is `bind` only: with `volume`, clone the neighbour into
-  `/workspaces` next to the project, by hand or in a `90-*.sh` snippet.
+- If the project needs another repo next to it → clone that one into `/workspaces/` too,
+  by hand or in a `90-*.sh` snippet. Do not mount a checkout from the host.
 - If the repo uses husky, lefthook or pre-commit → do not offer `git-ai-commit`.
   Either their hooks win and it does nothing, or its `core.hooksPath` wins and
   theirs silently stop running.
-- If such a hook manager is used with `bind` → say that `.git/hooks` is read-only in
-  the container, so it has to be installed from the host.
-- If `bind` and the target is not a git repo → drop the `.git/hooks` mount and its
-  path in `initializeCommand`. If it is a git worktree (`.git` is a file), stop: the
-  container will not start there.
-- If `volume` and the project reads files that git ignores → offer `project-files`.
+- If the project reads files that git ignores → offer `project-files`.
   Find the paths from `.env.example`, `.gitignore` and the code, and list each path
   with the variable **names** it needs. Never ask for the values, and never create the
   files yourself: `files/` is git-ignored, so they could not reach the user anyway.
-- If `volume` and something on the host opens what the project builds (a slicer, a
+- If something on the host opens what the project builds (a slicer, a
   browser, an office application) → offer `project-files` with that directory in
   `{{LINKED_DIRS}}`. Otherwise leave it empty.
-- If `codex` is chosen and the user declined bypass-permissions (question 6) → set
+- If `codex` is chosen and the user declined bypass-permissions (question 5) → set
   `approval_policy = "on-request"` in `features/codex/install.sh`, and list it in
   `localChanges`. Keep `sandbox_mode`: Codex's own sandbox cannot start here.
 - If `codex` and `firewall` are both chosen → add Codex's hosts to the allowlist
   (`overlays/codex/README.md`).
-- If `volume` and the project uses pnpm → `persist-caches` is still useful for shell
+- If the project uses pnpm → `persist-caches` is still useful for shell
   history, but drop its package cache volume. pnpm's store should sit in
   `/workspaces`, on the project's filesystem, so that it can hard-link.
 - If `firewall` is chosen → ask which external API hosts from Step 1 to add to
@@ -266,7 +224,8 @@ Then apply these **decision rules**, and tell the user when one fires:
 
 ## Step 3 — assemble
 
-Create `.devcontainer/` in the clone where the config goes (question 0).
+Create the config folder in your clone of the configs repo,
+`github.com/<owner>/<repo>/`.
 
 ### 3a. Copy base
 
@@ -277,14 +236,16 @@ base/devcontainer.json      → .devcontainer/devcontainer.json
 base/postCreate.sh          → .devcontainer/postCreate.sh          (chmod +x)
 base/git-doctor.sh          → .devcontainer/git-doctor.sh          (chmod +x)
 base/postCreate.d/*.sh      → .devcontainer/postCreate.d/*.sh
+base/features/*             → .devcontainer/features/*             (chmod +x install.sh)
+base/config-folder.gitignore             → .gitignore
+base/config-folder.vscode-settings.json  → .vscode/settings.json
 ```
 
 Drop `50-project-deps.sh` if the project genuinely has no install step.
 
-### 3b. Merge the workspace type, then each chosen overlay
+### 3b. Merge each chosen overlay
 
-First `workspaces/<type>/`, using its `workspace.json`, then every chosen overlay,
-using its `overlay.json`. The rules are the same for both:
+Using its `overlay.json`:
 
 - **`files[]`** → copy `from` → `to`, applying `mode`.
 - **`postCreate[]`** → copy into `.devcontainer/postCreate.d/`, keeping the
@@ -309,13 +270,13 @@ comments are the point.
 > `tests/merge.js` in the template implements these same rules for CI. It
 > strips comments, so it is a *validation oracle*, not the way to produce the
 > real file. You may run
-> `node tests/build-variant.js --workspace volume --overlays a,b --out /tmp/x` to check your merge
+> `node tests/build-variant.js --overlays a,b --out /tmp/x` to check your merge
 > result against it; the JSON structure should match.
 
 ### 3c. Resolve placeholders
 
 Every `{{PLACEHOLDER}}` in every copied file must be replaced. Base's are
-listed in `base/README.md`; the workspace type's and each overlay's are in the
+listed in `base/README.md`; each overlay's are in the
 `placeholders[]` of its manifest. Grep the assembled `.devcontainer/` for `{{` when you're
 done — zero hits is the pass condition.
 
@@ -328,7 +289,6 @@ update has to guess which differences are the user's and which are just old.
 {
   "template": "https://github.com/oldremez/claude-container",
   "commit": "<full hash of the template commit you assembled from>",
-  "workspace": "volume",
   "overlays": ["persist-caches"],
   "values": { "PROJECT_NAME": "jenga", "BASE_IMAGE": "…" },
   "localChanges": ["added features/libpq: the test suite links against it"]
@@ -350,15 +310,15 @@ you skipped.
 1. `grep -r '{{' .devcontainer/` → must be empty.
 2. Every `.sh` parses: `bash -n <file>` for each.
 3. `devcontainer.json` parses as JSONC (strip comments, then `JSON.parse`).
-4. `workspaceFolder` is `/workspaces/<project>`. The `workspaceMount` target is the
-   same path for `bind`, and its parent `/workspaces` for `volume`.
+4. `workspaceFolder` is `/workspaces/<project>`. The `workspaceMount` target is
+   its parent, `/workspaces`.
 5. `remoteUser` is consistent with the `~/.claude` mount target
    (`/home/<user>/.claude`) and with `CLAUDE_CONFIG_DIR`.
 6. `remoteUser` is not `root`, and the two `claudeCode.*` settings are present
    (unless the user declined bypass-permissions).
 7. No secret values anywhere: `grep -rE '(sk-|ghp_|AKIA|-----BEGIN)' .devcontainer/`.
-8. Every `postCreate.d/` file that the workspace type and the chosen overlays
-   declare is present, and no file from anything unchosen is.
+8. Every `postCreate.d/` file that base and the chosen overlays
+   have is present, and no file from anything unchosen is.
 9. `postStartCommand` exists **iff** `firewall` was chosen, and `postAttachCommand`
    **iff** `project-files` was. Both are objects keyed by overlay id.
 10. `initializeCommand`'s first path and the Claude config mount's `source=` are the
@@ -368,12 +328,10 @@ you skipped.
 
 11. `--cap-drop=ALL` is in `runArgs`. `securityOpt` is `["no-new-privileges"]`,
     or absent **iff** the firewall overlay was chosen.
-12. `.devcontainer` is mounted at `/opt/devcontainer`, ending in `,readonly`. With
-    `bind`, so are `.devcontainer` and `.git/hooks` over the workspace. With
-    `volume`, the only writable bind mounts are the Claude config and, **iff** their
-    overlays were chosen, `/opt/project-files` and `~/.codex`. For
-    both, `git check-ignore claude-data/x codex-data/x files/x` in the config folder must
-    list them.
+12. `.devcontainer` is mounted at `/opt/devcontainer`, ending in `,readonly`. The only
+    writable bind mounts are the Claude config and, **iff** their overlays were chosen,
+    `/opt/project-files` and `~/.codex`. `git check-ignore claude-data/x codex-data/x
+    files/x` in the config folder must list all three.
 13. Outside the firewall files, nothing in `.devcontainer/` calls `sudo`.
 14. Every `./features/<id>` in `features` exists, with a matching `id` and an
     executable `install.sh`.
@@ -396,14 +354,11 @@ Output, in this order:
    the user has to review before opening the folder.
 2. **Choices made**, one line each, including every decision rule that fired
    and every scalar merge conflict from Step 3b.
-3. **Manual steps before first launch** — collect the `manualSteps[]` of the
-   workspace type and chosen overlay, plus always:
-   - with `bind`, clone any sibling repos;
-   - `mv ~/claude-configs ~/.claude-containers` if they were on the old
-     convention, have not moved it yet, and `~/.claude-containers` does not
-     already exist (gotchas #28);
-   - with `bind`, `git config --local --unset core.hooksPath`, on the host, if it prints
-     `.githooks` from an earlier version of this template (gotchas #30);
+3. **Manual steps before first launch** — collect the `manualSteps[]` of each
+   chosen overlay, plus always:
+   - pull the configs repo and open the config folder, not a clone of the project;
+   - move Claude's data first, if an earlier container kept it elsewhere
+     (`base/README.md`);
    - export any host secrets;
    - rebuild/reopen the container.
 
@@ -421,11 +376,10 @@ Output, in this order:
      build succeeds, so feature versions are pinned for future rebuilds
      (gotchas #25).
 5. **What changes day to day**, since both look like bugs when first met: `sudo`
-   does not work in the container, and `.devcontainer/` is read-only there, so
+   does not work in the container, and the config is read-only there, so
    later changes to it go through this template's agent or are made on the host.
-   With `volume`, add that unpushed work is lost with the volume (gotchas #33). With
-   `bind`, that git run on the host in this checkout trusts files the agent can
-   write (gotchas #30).
+   Also that unpushed work is lost with the volume (gotchas #33), and that `git clean
+   -fdx` in the configs repo deletes Claude's login and history.
 6. **An offer, if the user signs commits:** to add this rule to the project's
    agent instructions (`CLAUDE.md` / `AGENTS.md`). Agents route around a failing
    commit unless told not to.
@@ -437,14 +391,13 @@ Output, in this order:
 
 ## If the repo already has a `.devcontainer/`
 
-Do not overwrite. Show the user a diff-shaped summary — what the template adds,
-what conflicts, what their existing config does that the template doesn't — and
-let them choose per conflict. Their existing setup usually encodes a
-project-specific reason you cannot see from the file.
+It is not used: the container is created from the folder the user opens. Leave it in place.
+Read it, because the packages and services it sets up are usually ones the project needs,
+and tell the user what it does that the new config does not.
 
-With `volume`, the project's own `.devcontainer/` is not used at all, so there is
-nothing to overwrite. Read it anyway: the packages and services it sets up are
-usually ones the project needs.
+If it is the only thing that knows how to build the project, see "When the project needs its
+own image" in Step 2. If the config folder itself already has a `.devcontainer/`, this is an
+update; see below.
 
 ## Updating an existing config
 
@@ -452,25 +405,29 @@ For "bring that repo's dev container up to date". The aim is a small diff the us
 can review, not a fresh setup.
 
 1. Clone the repo that holds the config and read `.devcontainer/template.json`.
-   **If it is missing**, the config predates it. Work out the workspace type and
-   overlays from the files, compare with the template version nearest its age, and
+   **If it is missing**, the config predates it. Work out the overlays from
+   the files, compare with the template version nearest its age, and
    confirm your conclusions with the user before changing anything.
-2. Assemble the config twice into scratch directories, with the recorded workspace
-   type, overlays and values: once from the recorded commit (`git worktree add
+2. Assemble the config twice into scratch directories, with the recorded
+   overlays and values: once from the recorded commit (`git worktree add
    <dir> <commit>` in a clone of the template), once from the current one.
 3. Compare the old assembly with what is in the repo. Differences are local changes.
    Each should be in `localChanges`; ask about any that is not.
 4. Apply the difference between the two assemblies to the repo, keeping the local
    changes. Where both touched the same lines, show the user both.
 5. Ask about new questions only: placeholders or overlays that did not exist then.
-   Do not repeat the interview.
+   Do not repeat the interview. Drop recorded `values` the template no longer has.
 6. Set `commit` to the current one, run Step 4, and report as in Step 5. Add which
    gotchas the update fixes, and whether it needs a rebuild (nearly always).
 
-**Moving from `bind` to `volume`** is a change of workspace type, not an update.
-Before it, the user has to push everything unpushed in the old folder, including
-stashes, and copy the untracked files they need, such as `.env`, into `files/` (the
-`project-files` overlay): the container starts from a fresh clone. The old folder stays where it is until they delete it.
+Records up to `1f5648e` have a `workspace` field. Remove it if it says `volume`; the old
+assembly in point 2 needs `--workspace volume`, which was the default then as well.
+
+**Moving a project from a folder on the host**, with `"workspace": "bind"` or a setup of
+its own, is not an update. Do a fresh setup. Before it, the user has to push everything
+unpushed in the old folder, including stashes, and copy the untracked files they need, such
+as `.env`, into `files/` (the `project-files` overlay): the container starts from a fresh
+clone. The old folder stays where it is until they delete it.
 
 ## Auditing
 
@@ -479,7 +436,7 @@ and in any repo the user names, list the commit, how many template commits behin
 is, and which gotchas were added or changed since:
 
 ```bash
-git log --oneline <commit>..HEAD -- base workspaces overlays docs/gotchas.md
+git log --oneline <commit>..HEAD -- base overlays docs/gotchas.md
 ```
 
 Report only. Update what the user picks.

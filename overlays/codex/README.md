@@ -1,8 +1,7 @@
 # codex — OpenAI Codex next to Claude Code
 
 Installs the Codex CLI at a pinned version and the VS Code extension, and keeps the
-login and history on the host: in `codex-data/` next to the config with a volume
-workspace, in `~/.codex-containers/<org>/<repo>` with `bind`.
+login and history on the host, in `codex-data/` next to the config.
 
 ## The failure this exists for
 

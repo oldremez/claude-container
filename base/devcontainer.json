@@ -26,7 +26,10 @@
   "features": {
     // Installs the `claude` CLI. Pin it in devcontainer-lock.json (commit that
     // file) so a rebuild six months from now resolves the same feature build.
-    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    // Creates the workspace directory in the image so that the volume mounted
+    // there starts out writable. There is no sudo to fix it later (gotchas #31).
+    "./features/workspace-volume": {}
   },
 
   // Runs on the HOST, before the container is created — the only lifecycle hook
@@ -40,16 +43,16 @@
   // every subsequent start, possibly more than once per session — which is why
   // it is `mkdir -p` and not `mkdir`.
   //
-  // Array form, not a string: an array is executed without a shell, so a $HOME
+  // Array form, not a string: an array is executed without a shell, so a path
   // containing spaces stays a single argument. The trade-off is that no shell
   // expansion happens here — the path is resolved by devcontainer variable
-  // substitution (${localEnv:HOME}), which does not need one.
+  // substitution (${localWorkspaceFolder}), which does not need one.
   //
   // Native-Windows hosts (not WSL): `mkdir` there is a cmd.exe builtin rather
   // than an executable, so this exact array cannot be exec'd. Replace it with
   // a cmd/PowerShell equivalent, e.g.
   // ["powershell","-NoProfile","-Command","New-Item -ItemType Directory -Force -Path '...'"].
-  "initializeCommand": ["mkdir", "-p", "{{CLAUDE_CONFIG_HOST_DIR}}"],
+  "initializeCommand": ["mkdir", "-p", "${localWorkspaceFolder}/claude-data"],
 
   "mounts": [
     // Claude Code's entire config dir — OAuth credentials, conversation
@@ -57,16 +60,14 @@
     // the container so a rebuild doesn't log you out and erase history.
     //
     // A HOST BIND, deliberately not a named Docker volume: a volume survives a
-    // container rebuild but lives on the Docker VM's disk image, and any change
-    // that recreates that VM (colima delete, Docker Desktop factory reset,
-    // `docker volume prune`) destroys it. A host directory survives all three.
+    // container rebuild but lives with the Docker VM's data, and whatever removes
+    // that (`colima delete --data`, a Docker Desktop factory reset, `docker volume
+    // prune -a`) destroys it. A host directory survives all three (gotchas #4).
     //
     // Kept separate from the host's own ~/.claude on purpose: this container
-    // has its own login, its own history and its own trust state. Convention:
-    //   - volume workspace: claude-data/ next to this .devcontainer/, git-ignored, so
-    //     that everything about a project is in one folder
-    //   - bind workspace: ~/.claude-containers/<org>/<repo>, because there the folder
-    //     you open is the project, and a login token does not belong in it
+    // has its own login, its own history and its own trust state. It sits
+    // next to this .devcontainer/, git-ignored, so that everything about a project is
+    // in one folder.
     //
     // Deliberately NOT nested under ~/.claude: that directory is managed by
     // Claude Code itself (it runs a scheduled cleanup pass and keeps its own
@@ -81,11 +82,10 @@
     // arbitrary path: any subprocess an agent spawns (a nested `claude -p`, a
     // git hook, a sandboxed tool run) inherits only $HOME and resolves
     // credentials from $HOME/.claude — it will never see CLAUDE_CONFIG_DIR.
-    "source={{CLAUDE_CONFIG_HOST_DIR}},target=/home/{{REMOTE_USER}}/.claude,type=bind,consistency=cached",
+    "source=${localWorkspaceFolder}/claude-data,target=/home/{{REMOTE_USER}}/.claude,type=bind,consistency=cached",
 
-    // This config directory itself, read-only, at a path that is the same whatever
-    // the workspace is (see ../workspaces/). Everything that runs from the config
-    // runs from here: postCreate.sh, overlay scripts, git hooks.
+    // This config directory itself, read-only, at a fixed path. Everything that runs
+    // from the config runs from here: postCreate.sh, overlay scripts, git hooks.
     //
     // Read-only because devcontainer.json is code that runs on the HOST: through
     // initializeCommand on every start, and through mounts and runArgs on the next
@@ -135,16 +135,28 @@
   // postCreate.d/20-claude-trust.sh keys off this exact absolute path, and so
   // does every project-scoped entry in ~/.claude.json. If it drifts, the agent
   // silently drops project permissions and re-prompts for trust.
-  //
-  // What is mounted there (workspaceMount) comes from the fragment of the chosen
-  // workspace type, ../workspaces/volume or ../workspaces/bind.
   "workspaceFolder": "/workspaces/{{PROJECT_NAME}}",
+
+  // The project lives in a Docker volume and the host has no copy of it. The folder
+  // you open in VS Code holds only this config. Two consequences:
+  //
+  //   - nothing on the host can execute files the agent wrote: no host git, no
+  //     hooks, no .devcontainer planted in the project (gotchas #29, #30)
+  //   - unpushed work exists ONLY in the volume, and Docker housekeeping can
+  //     destroy it (gotchas #33). Push often.
+  //
+  // Mounted one level above the project, so that sibling checkouts, git worktrees
+  // and a package manager's store (pnpm hard-links from it) share the filesystem.
+  //
+  // Volume names are global to the Docker host: two configs with the same name
+  // would silently share a checkout. VOLUME_PREFIX therefore includes the owner.
+  "workspaceMount": "source={{VOLUME_PREFIX}}-workspaces,target=/workspaces,type=volume",
 
   "forwardPorts": [{{FORWARD_PORTS}}],
 
-  // Non-root. Agents shell out constantly; running that as root means every
-  // file they touch on a bind mount comes back root-owned on the host, and it
-  // disables bypassPermissions outright.
+  // Non-root. Agents shell out constantly; running that as root disables
+  // bypassPermissions outright, and what they write to a directory shared with a
+  // Linux host comes back root-owned.
   "remoteUser": "{{REMOTE_USER}}",
   // Linux hosts only-ish: remaps the container user's uid/gid to the host
   // user's so bind-mounted files keep sane ownership. No-op on Docker Desktop

@@ -3,11 +3,11 @@
 A composable dev container template for **agent-driven development** — the
 configuration that makes a coding agent actually usable inside a container:
 persistent auth and history, permission prompts off, optional egress firewall,
-AI-drafted commit messages, and the two dozen small traps that make each of
-those fail silently.
+AI-drafted commit messages, and the small traps that make each of those fail
+silently.
 
-It is a **base layer, a workspace type and opt-in overlays**, applied by an agent
-that interviews you first.
+It is a **base layer and opt-in overlays**, applied by an agent that interviews you
+first.
 
 ## Use it
 
@@ -32,48 +32,22 @@ The same agent brings an existing config up to date, or lists which ones have fa
 behind. [SETUP.md](SETUP.md) is the whole contract — it is written to be executed,
 not skimmed.
 
-## Where the project's files live
+## Where things live
 
-| | [`workspaces/volume`](workspaces/volume/) (default) | [`workspaces/bind`](workspaces/bind/) |
+| | Where | Why |
 | --- | --- | --- |
-| Project files | in a Docker volume, cloned by the container | in a folder on the host |
-| Host can execute what the agent writes | no | yes, partly prevented |
-| Unpushed work survives losing the Docker VM's data | **no** | yes |
-| Config lives in | a separate configs repo | the project |
+| The project | in a Docker volume, cloned by the container | the host never executes what the agent writes ([gotchas #30](docs/gotchas.md)) |
+| Its config | in your configs repo, one folder per project | it runs on the host, so you review it first ([#34](docs/gotchas.md)) |
+| Claude's login and history | `claude-data/` next to the config, git-ignored | they survive a rebuild and the loss of the Docker VM |
 
-## Where Claude's login and history live
-
-With a volume workspace, in `claude-data/` next to the `.devcontainer/`, git-ignored.
-Containers set up before that keep them in `~/.claude-containers/<org>/<repo>`; how to
-move them is in [`workspaces/volume`](workspaces/volume/README.md). With `bind` they stay
-in the home directory, because the folder you open is the project.
+The price is that **unpushed work exists only in the volume** ([#33](docs/gotchas.md)), and
+that programs on the host do not see the project. [base/README.md](base/README.md) has the
+details, including how to move Claude's data from an older location.
 
 The containers never use the host's own `~/.claude`, and need no Claude Code on the host.
 
-## Migrating from `~/claude-configs`
-
-For `bind` workspaces, the persisted per-container Claude config lives under
-`~/.claude-containers/<org>/<repo>`; it used to be `~/claude-configs/<org>/<repo>`.
-Hidden, one root instead of a document-looking folder at the top of `$HOME` —
-and not under `~/.claude`, which Claude Code manages itself.
-
-If you set up a container before this change, move the directory. It holds live
-OAuth credentials, so leaving it behind logs you out of every existing
-container:
-
-```bash
-mv ~/claude-configs ~/.claude-containers
-```
-
-**Only run that if `~/.claude-containers` does not exist yet.** If it does, `mv`
-nests the old directory inside it instead of merging the two, and still exits 0
-([gotchas #28](docs/gotchas.md)). In that case move the entries across one at a
-time, checking each destination is free first.
-
-Then update the mount `source=` and the `initializeCommand` path in each
-existing `.devcontainer/devcontainer.json` — they must stay identical — and
-rebuild. Containers already built against the old path keep working until you
-do; nothing is deleted by the rename.
+This template used to offer a bind-mounted project folder as well. It was removed because
+its protection was only partial. The last commit that has it is `1f5648e`.
 
 ## Layout
 
@@ -81,7 +55,6 @@ do; nothing is deleted by the rename.
 SETUP.md              THE prompt template. Point an agent here.
 CLAUDE.md             Instructions for maintaining THIS repo (not for using the template).
 base/                 What every assembled container gets. See base/README.md.
-workspaces/<type>/    volume or bind: where the project's files live. Exactly one is chosen.
 overlays/<id>/
   overlay.json        Manifest: the question to ask, files to copy, fragment to merge
   devcontainer.fragment.json   Merged into devcontainer.json
@@ -99,7 +72,8 @@ Persistent Claude config (auth, history, trust) on a host bind mount, created on
 the host by `initializeCommand` before the container exists;
 `CLAUDE_CONFIG_DIR` set so `.claude.json` lands inside it; the workspace trust
 dialog pre-accepted; bypass-permissions wired in **both** places it has to be;
-a pinned `workspaceFolder`; non-root user with UID remapping; no capabilities and
+the project cloned into a
+Docker volume; a pinned `workspaceFolder`; non-root user with UID remapping; no capabilities and
 no working `sudo`; the config read-only at `/opt/devcontainer`; `--init`; and a
 `postCreate.d/` runner overlays extend by dropping in a file.
 
@@ -115,10 +89,9 @@ Details and rationale: [base/README.md](base/README.md).
 | --- | --- | --- |
 | [`firewall`](overlays/firewall/) | Default-deny egress with an allowlist, applied on every start | no |
 | [`git-ai-commit`](overlays/git-ai-commit/) | `prepare-commit-msg` hook that drafts messages from the staged diff | **yes** |
-| [`sibling-repos`](overlays/sibling-repos/) | Mount a neighbouring repo the project depends on (`bind` only) | no |
 | [`persist-caches`](overlays/persist-caches/) | Shell history + package cache across rebuilds | **yes** |
 | [`mcp-servers`](overlays/mcp-servers/) | Project MCP servers, actually *enabled* | no |
-| [`project-files`](overlays/project-files/) | Keep `.env`, other untracked files and build output on the host, linked into the project (`volume` only) | no |
+| [`project-files`](overlays/project-files/) | Keep `.env`, other untracked files and build output on the host, linked into the project | no |
 | [`codex`](overlays/codex/) | OpenAI Codex as a second agent, with a persisted login | no |
 | [`host-secrets`](overlays/host-secrets/) | Forward host env vars without committing them | no |
 | [`uv-python`](overlays/uv-python/) | `uv`/`uvx` toolchain, with a pre-warm step | no |
@@ -132,7 +105,7 @@ Details and rationale: [base/README.md](base/README.md).
 justify every `ls`.** Bypass-permissions is on by default. That position is
 only honest if the container is actually bounded — which is why base mounts a
 *separate* `~/.claude` rather than your host one, why the firewall overlay
-exists, why the project lives in a volume by default ([#30](docs/gotchas.md)), why there is
+exists, why the project lives in a volume ([#30](docs/gotchas.md)), why there is
 no Docker overlay ([#24](docs/gotchas.md)), and why [docs/gotchas.md](docs/gotchas.md) says plainly which controls
 stop being meaningful the moment you mount your home directory or hand over the
 host Docker socket.

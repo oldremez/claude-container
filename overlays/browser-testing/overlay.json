@@ -4,8 +4,6 @@
   "question": "Does the project run browser-driven tests (Playwright, Puppeteer, Cypress) that the agent should be able to execute?",
   "default": false,
   "recommendedWhen": "There is an e2e suite. Without it the agent cannot verify frontend changes at all.",
-  "requires": [],
-  "conflicts": [],
   "files": [
     { "from": "features/browser-deps/devcontainer-feature.json", "to": ".devcontainer/features/browser-deps/devcontainer-feature.json", "mode": "0644" },
     { "from": "features/browser-deps/install.sh", "to": ".devcontainer/features/browser-deps/install.sh", "mode": "0755" }

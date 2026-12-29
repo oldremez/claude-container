@@ -15,13 +15,10 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 
 const { parseJsonc, findPlaceholders } = require('./merge');
-const { build, listOverlays, listWorkspaces, readOverlay, readWorkspace, DEFAULT_PLACEHOLDERS } = require('./build-variant');
+const { build, listOverlays, readOverlay, DEFAULT_PLACEHOLDERS } = require('./build-variant');
 
 const ROOT = path.resolve(__dirname, '..');
 const OVERLAYS = listOverlays();
-const WORKSPACES = listWorkspaces();
-// Every overlay that a workspace type supports, i.e. its largest valid variant.
-const overlaysFor = (workspace) => listOverlays(workspace);
 
 const walk = (dir, out = []) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -72,31 +69,6 @@ for (const id of OVERLAYS) {
   });
 }
 
-for (const id of WORKSPACES) {
-  test(`workspace ${id}: is self-describing and every declared path exists`, () => {
-    const { dir, manifest } = readWorkspace(id);
-    assert.equal(manifest.id, id);
-    assert.ok(fs.existsSync(path.join(dir, 'README.md')));
-    for (const p of [manifest.fragment, ...manifest.postCreate, ...manifest.files.map((f) => f.from)]) {
-      assert.ok(fs.existsSync(path.join(dir, p)), `${id}: "${p}" does not exist`);
-    }
-    const setup = fs.readFileSync(path.join(ROOT, 'SETUP.md'), 'utf8');
-    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-    assert.ok(setup.includes(`\`${id}\``) && readme.includes(`workspaces/${id}`), `${id} is not documented`);
-  });
-}
-
-test('an overlay may only name workspace types that exist, and is refused elsewhere', () => {
-  for (const id of OVERLAYS) {
-    const only = readOverlay(id).manifest.workspaces;
-    if (!only) continue;
-    for (const w of only) assert.ok(WORKSPACES.includes(w), `${id}: unknown workspace "${w}"`);
-    for (const w of WORKSPACES.filter((x) => !only.includes(x))) {
-      assert.throws(() => build({ workspace: w, overlays: [id], out: tmpdir() }), /does not support/);
-    }
-  }
-});
-
 test('postCreate.d numbering: base owns 10-59, overlays own 60-89, no collisions', () => {
   const seen = new Map();
 
@@ -104,15 +76,6 @@ test('postCreate.d numbering: base owns 10-59, overlays own 60-89, no collisions
     const n = Number(f.slice(0, 2));
     assert.ok(n >= 10 && n <= 59, `base snippet ${f} is outside the 10-59 range`);
     seen.set(n, `base/${f}`);
-  }
-
-  // Workspace types share base's range: only one is ever assembled, but their
-  // snippets run between base's and must not collide with those.
-  for (const id of WORKSPACES) {
-    for (const s of readWorkspace(id).manifest.postCreate) {
-      const n = Number(path.basename(s).slice(0, 2));
-      assert.ok(n >= 10 && n <= 59 && !seen.has(n), `workspace ${id}: ${s} is out of range or collides`);
-    }
   }
 
   for (const id of OVERLAYS) {
@@ -153,7 +116,7 @@ test('every JSON/JSONC file in the template parses once placeholders are resolve
     // ...except overlay.json, which DECLARES placeholder names. Substituting
     // there would replace the declaration with its own value and corrupt the
     // manifest — it is parsed raw, exactly as readOverlay() does.
-    if (!/^(overlay|workspace)\.json$/.test(path.basename(j))) {
+    if (path.basename(j) !== 'overlay.json') {
       for (const [k, v] of Object.entries(DEFAULT_PLACEHOLDERS)) text = text.split(k).join(v);
     }
     assert.doesNotThrow(() => parseJsonc(text), `${j} does not parse`);
@@ -189,16 +152,16 @@ test('base placeholders are all documented in base/README.md', () => {
   }
 });
 
-test('overlay and workspace placeholders are declared in their manifest (or are base ones)', () => {
+test('overlay placeholders are declared in their manifest (or are base ones)', () => {
   // Base placeholders are global — an overlay may reuse {{PROJECT_NAME}} without
   // re-declaring it, since SETUP.md asks for it unconditionally.
   const baseReadme = fs.readFileSync(path.join(ROOT, 'base/README.md'), 'utf8');
   const baseDeclared = new Set(findPlaceholders(baseReadme));
 
-  for (const { dir, manifest } of [...OVERLAYS.map(readOverlay), ...WORKSPACES.map(readWorkspace)]) {
+  for (const { dir, manifest } of OVERLAYS.map(readOverlay)) {
     const declared = new Set([...baseDeclared, ...(manifest.placeholders || []).map((p) => p.name)]);
     for (const f of walk(dir)) {
-      if (/README\.md$|(overlay|workspace)\.json$/.test(f)) continue;
+      if (/README\.md$|overlay\.json$/.test(f)) continue;
       for (const ph of findPlaceholders(fs.readFileSync(f, 'utf8'))) {
         assert.ok(declared.has(ph), `${manifest.id}: ${ph} (in ${path.basename(f)}) is not declared in its manifest`);
       }
@@ -216,36 +179,29 @@ test('no secrets are committed', () => {
 
 // --- assembled variants are complete and coherent ----------------------------
 
-test('each workspace type assembles without overlays', () => {
-  for (const workspace of WORKSPACES) {
-    const { unresolved } = build({ workspace, overlays: [], out: tmpdir() });
-    assert.deepEqual(unresolved, [], workspace);
-  }
+test('base assembles without overlays', () => {
+  assert.deepEqual(build({ out: tmpdir() }).unresolved, []);
 });
 
 test('every overlay assembles on its own', () => {
-  for (const workspace of WORKSPACES) {
-    for (const id of overlaysFor(workspace)) {
-      const { unresolved } = build({ workspace, overlays: [id], out: tmpdir() });
-      assert.deepEqual(unresolved, [], `${workspace}/${id} left placeholders unresolved`);
-    }
+  for (const id of OVERLAYS) {
+    const { unresolved } = build({ overlays: [id], out: tmpdir() });
+    assert.deepEqual(unresolved, [], `${id} left placeholders unresolved`);
   }
 });
 
 test('all overlays together assemble into valid, complete config', () => {
-  for (const workspace of WORKSPACES) {
-    const out = tmpdir();
-    const { unresolved } = build({ workspace, overlays: overlaysFor(workspace), out });
-    assert.deepEqual(unresolved, []);
+  const out = tmpdir();
+  const { unresolved } = build({ overlays: OVERLAYS, out });
+  assert.deepEqual(unresolved, []);
 
-    const cfg = JSON.parse(fs.readFileSync(path.join(out, '.devcontainer/devcontainer.json'), 'utf8'));
-    assert.ok(cfg.image);
-    assert.equal(cfg.remoteUser, 'node');
-    assert.ok(cfg.runArgs.includes('--init'), '--init must survive array merging');
-    assert.ok(cfg.runArgs.includes('--cap-add=NET_ADMIN'));
-    assert.equal(cfg.runArgs.filter((a) => a === '--init').length, 1, 'array merge must de-duplicate');
-    assert.ok(!('$unset' in cfg), '$unset is a merge directive and must never reach the output');
-  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(out, '.devcontainer/devcontainer.json'), 'utf8'));
+  assert.ok(cfg.image);
+  assert.equal(cfg.remoteUser, 'node');
+  assert.ok(cfg.runArgs.includes('--init'), '--init must survive array merging');
+  assert.ok(cfg.runArgs.includes('--cap-add=NET_ADMIN'));
+  assert.equal(cfg.runArgs.filter((a) => a === '--init').length, 1, 'array merge must de-duplicate');
+  assert.ok(!('$unset' in cfg), '$unset is a merge directive and must never reach the output');
 });
 
 test('overlays that run on every start do not replace each other', () => {
@@ -257,7 +213,7 @@ test('overlays that run on every start do not replace each other', () => {
   assert.ok(fs.existsSync(path.join(withFw.outDir, '.devcontainer/firewall/allowed-domains.txt')));
 
   // As strings, the overlay merged last would silently disable the firewall.
-  const all = readCfg(build({ overlays: overlaysFor('volume'), out: tmpdir() }).outDir);
+  const all = readCfg(build({ overlays: OVERLAYS, out: tmpdir() }).outDir);
   assert.deepEqual(Object.keys(all.postStartCommand), ['firewall']);
   assert.deepEqual(all.postAttachCommand, { 'project-files': '/opt/devcontainer/link-files.sh' });
   assert.ok(!('postStartCommand' in readCfg(build({ overlays: [], out: tmpdir() }).outDir)));
@@ -268,7 +224,7 @@ const readCfg = (out) => JSON.parse(fs.readFileSync(path.join(out, '.devcontaine
 test('no variant runs as root, and all of them keep bypass-permissions', () => {
   // Claude Code refuses --dangerously-skip-permissions as uid 0 (gotchas #1), so
   // the two facts below only make sense together.
-  for (const overlays of [[], ...overlaysFor('volume').map((o) => [o]), overlaysFor('volume')]) {
+  for (const overlays of [[], ...OVERLAYS.map((o) => [o]), OVERLAYS]) {
     const cfg = readCfg(build({ overlays, out: tmpdir() }).outDir);
     assert.equal(cfg.remoteUser, 'node');
     const settings = cfg.customizations.vscode.settings;
@@ -278,8 +234,8 @@ test('no variant runs as root, and all of them keep bypass-permissions', () => {
 });
 
 test('every variant drops capabilities; only the firewall gives any back', () => {
-  for (const [workspace, id] of WORKSPACES.flatMap((w) => [null, ...overlaysFor(w)].map((o) => [w, o]))) {
-    const cfg = readCfg(build({ workspace, overlays: id ? [id] : [], out: tmpdir() }).outDir);
+  for (const id of [null, ...OVERLAYS]) {
+    const cfg = readCfg(build({ overlays: id ? [id] : [], out: tmpdir() }).outDir);
     assert.ok(cfg.runArgs.includes('--cap-drop=ALL'), `${id}: --cap-drop=ALL is missing`);
     assert.ok(!cfg.privileged && !cfg.runArgs.includes('--privileged'), `${id}: must not be privileged`);
     if (id === 'firewall') continue;
@@ -293,7 +249,7 @@ test('every variant drops capabilities; only the firewall gives any back', () =>
 test('only the firewall uses sudo', () => {
   // Everywhere else it fails at run time, in a container that built fine.
   const out = tmpdir();
-  build({ overlays: overlaysFor('volume'), out });
+  build({ overlays: OVERLAYS, out });
   for (const f of walk(out).filter((p) => p.endsWith('.sh') && !/firewall/.test(p.slice(out.length)))) {
     const code = fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(#|echo )/.test(l)).join('\n');
     assert.ok(!/\bsudo\b/.test(code), `${path.relative(out, f)} calls sudo`);
@@ -308,47 +264,27 @@ test('the firewall removes the blanket sudoers entry after its last other use of
 });
 
 test('the config is mounted read-only at /opt/devcontainer, and run from there', () => {
-  for (const workspace of WORKSPACES) {
-    const cfg = readCfg(build({ workspace, overlays: overlaysFor(workspace), out: tmpdir() }).outDir);
-    assert.ok(cfg.mounts.includes('source=${localWorkspaceFolder}/.devcontainer,target=/opt/devcontainer,type=bind,readonly'));
-    assert.equal(cfg.postCreateCommand, '/opt/devcontainer/postCreate.sh');
-    for (const c of Object.values(cfg.postStartCommand)) assert.match(c, /(^| )\/opt\/devcontainer\//);
-  }
+  const cfg = readCfg(build({ overlays: OVERLAYS, out: tmpdir() }).outDir);
+  assert.ok(cfg.mounts.includes('source=${localWorkspaceFolder}/.devcontainer,target=/opt/devcontainer,type=bind,readonly'));
+  assert.equal(cfg.postCreateCommand, '/opt/devcontainer/postCreate.sh');
+  for (const c of Object.values(cfg.postStartCommand)) assert.match(c, /(^| )\/opt\/devcontainer\//);
 });
 
-test('volume workspace: no host directory is writable except the agents\' data and project-files', () => {
-  const writable = (overlays) => readCfg(build({ workspace: 'volume', overlays, out: tmpdir() }).outDir)
+test('no host directory is writable except the agents\' data and project-files', () => {
+  const writable = (overlays) => readCfg(build({ overlays, out: tmpdir() }).outDir)
     .mounts.filter((m) => m.includes('type=bind') && !m.endsWith(',readonly'));
   assert.deepEqual(writable(['project-files']).slice(1), ['source=${localWorkspaceFolder}/files,target=/opt/project-files,type=bind']);
-  const cfg = readCfg(build({ workspace: 'volume', overlays: overlaysFor('volume'), out: tmpdir() }).outDir);
+  const cfg = readCfg(build({ overlays: OVERLAYS, out: tmpdir() }).outDir);
   assert.match(cfg.workspaceMount, /^source=[\w-]+-workspaces,target=\/workspaces,type=volume$/);
   assert.ok(cfg.workspaceFolder.startsWith('/workspaces/'));
   assert.deepEqual(writable(['codex']).slice(1), ['source=${localWorkspaceFolder}/codex-data,target=/home/node/.codex,type=bind,consistency=cached']);
-  const writableBinds = writable(overlaysFor('volume').filter((o) => !['project-files', 'codex'].includes(o)));
+  const writableBinds = writable(OVERLAYS.filter((o) => !['project-files', 'codex'].includes(o)));
   assert.equal(writableBinds.length, 1, writableBinds.join('\n'));
   assert.match(writableBinds[0], /\/\.claude,/);
 });
 
-test('bind workspace: the Claude login is not stored inside the project', () => {
-  const out = tmpdir();
-  build({ workspace: 'bind', out });
-  const mount = readCfg(out).mounts.find((m) => m.includes('/.claude,'));
-  assert.ok(!mount.includes('localWorkspaceFolder'), mount);
-  assert.ok(!fs.existsSync(path.join(out, '.gitignore')), 'must not replace files of the project');
-});
-
-test('bind workspace: host-executed directories are read-only over the workspace', () => {
-  const cfg = readCfg(build({ workspace: 'bind', overlays: overlaysFor('bind'), out: tmpdir() }).outDir);
-  for (const dir of ['.devcontainer', '.git/hooks']) {
-    const mount = cfg.mounts.find((m) => m.includes(`target=${cfg.workspaceFolder}/${dir},`));
-    assert.ok(mount, `${dir} has no mount of its own`);
-    assert.ok(mount.startsWith(`source=\${localWorkspaceFolder}/${dir},`), `${dir}: wrong source`);
-    assert.ok(mount.endsWith(',readonly'), `${dir} must be read-only`);
-  }
-});
-
 test('named volumes carry the owner, so that two projects cannot share one', () => {
-  const cfg = readCfg(build({ overlays: overlaysFor('volume'), out: tmpdir() }).outDir);
+  const cfg = readCfg(build({ overlays: OVERLAYS, out: tmpdir() }).outDir);
   const prefix = DEFAULT_PLACEHOLDERS['{{VOLUME_PREFIX}}'];
   for (const m of [cfg.workspaceMount, ...cfg.mounts].filter((x) => x.includes('type=volume'))) {
     assert.ok(m.startsWith(`source=${prefix}-`), m);
@@ -356,7 +292,7 @@ test('named volumes carry the owner, so that two projects cannot share one', () 
 });
 
 test('the clone snippet clones once, keeps existing work, and refuses a foreign directory', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'workspaces/volume/postCreate.d/15-clone-repo.sh'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'base/postCreate.d/15-clone-repo.sh'), 'utf8');
   const origin = tmpdir();
   const env = { PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_NOSYSTEM: '1', SCRIPT_DIR: '/x' };
   const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { env, cwd }).toString().trim();
@@ -504,7 +440,7 @@ test('project-files: linked directories carry build output to the host, and neve
   assert.equal(fs.readFileSync(inProject('dist/new'), 'utf8'), 'n');
 });
 
-test('volume workspace: the configs repo ignores what the container writes, whatever it writes', () => {
+test('the configs repo ignores what the container writes, whatever it writes', () => {
   const out = tmpdir();
   build({ out });
   execFileSync('git', ['init', '-q', out]);
@@ -522,9 +458,8 @@ test('volume workspace: the configs repo ignores what the container writes, what
 
 test('template.json records what an update needs', () => {
   const out = tmpdir();
-  build({ workspace: 'volume', overlays: ['persist-caches'], out });
+  build({ overlays: ['persist-caches'], out });
   const rec = JSON.parse(fs.readFileSync(path.join(out, '.devcontainer/template.json'), 'utf8'));
-  assert.equal(rec.workspace, 'volume');
   assert.deepEqual(rec.overlays, ['persist-caches']);
   assert.ok(rec.values.CLONE_URL && rec.values.PACKAGE_CACHE_DIR);
   assert.ok(!('BROWSER_INSTALL_CMD' in rec.values), 'only the values this variant uses');
@@ -532,10 +467,10 @@ test('template.json records what an update needs', () => {
 
 test('no shipped script writes ~/.gitconfig or the repo config', () => {
   // ~/.gitconfig: creating it stops VS Code from copying the host's identity
-  // and signing settings (gotchas #32). .git/config: shared with the host, which
-  // then runs agent-writable hooks (gotchas #30). Only --file is acceptable.
+  // and signing settings (gotchas #32). .git/config belongs to the project, whose hook
+  // manager may keep core.hooksPath there. Only --file is acceptable.
   const out = tmpdir();
-  build({ overlays: overlaysFor('volume'), out });
+  build({ overlays: OVERLAYS, out });
   const scripts = walk(path.join(out, '.devcontainer')).filter((p) => p.endsWith('.sh'));
   const reads = /--(get|get-all|get-regexp|list|show-origin|type=\w+)\b/;
   let writes = 0;
@@ -601,7 +536,7 @@ test('git-doctor reports a missing identity, a missing signing key, and a health
 
 test('local features referenced by a variant are shipped with it', () => {
   const out = tmpdir();
-  build({ overlays: overlaysFor('volume'), out });
+  build({ overlays: OVERLAYS, out });
   const local = Object.keys(readCfg(out).features).filter((f) => f.startsWith('./'));
   assert.ok(local.length > 0);
   for (const ref of local) {
@@ -645,20 +580,19 @@ test('initializeCommand creates exactly the mount sources that may not exist', (
   // nobody mounts and `devcontainer up` still dies on a missing bind source —
   // gotchas #12, with the fix apparently in place. Assert on every variant,
   // since an overlay fragment could add a mounts entry or overwrite the hook.
-  for (const [workspace, overlays] of WORKSPACES.flatMap((w) => [[w, []], [w, overlaysFor(w)]])) {
+  for (const overlays of [[], OVERLAYS]) {
     const out = tmpdir();
-    build({ workspace, overlays, out });
+    build({ overlays, out });
     const cfg = JSON.parse(fs.readFileSync(path.join(out, '.devcontainer/devcontainer.json'), 'utf8'));
 
-    assert.ok(Array.isArray(cfg.initializeCommand), 'array form: exec without a shell, so spaces in $HOME are safe');
+    assert.ok(Array.isArray(cfg.initializeCommand), 'array form: exec without a shell, so spaces in the path are safe');
     assert.deepEqual(cfg.initializeCommand.slice(0, 2), ['mkdir', '-p'], 'must be idempotent — it runs on every start, not just create');
 
     const configMount = cfg.mounts.find((m) => m.includes('/.claude,'));
     const source = /source=([^,]+),/.exec(configMount)[1];
     assert.equal(cfg.initializeCommand[2], source, 'initializeCommand path and mount source must be byte-identical');
 
-    // Not a missing sibling repo: an empty directory there would hide the mistake.
-    const created = cfg.mounts.filter((m) => /\/\.git\/hooks,|\/opt\/project-files,|\/\.codex,/.test(m));
+    const created = cfg.mounts.filter((m) => /\/opt\/project-files,|\/\.codex,/.test(m));
     assert.deepEqual(cfg.initializeCommand.slice(3), created.map((m) => /source=([^,]+),/.exec(m)[1]));
   }
 });

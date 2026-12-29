@@ -3,14 +3,13 @@
 # variant. Everything here is a claim the template makes about the container it
 # produces; if a claim can't be checked from inside, it doesn't belong here.
 #
-# Run it from the workspace folder. CI ships it inside .devcontainer/, because with
-# a volume workspace that is the only directory the container gets from outside.
+# Run it from the workspace folder. CI ships it inside .devcontainer/, because that is
+# the only directory the container gets from outside.
 #
-# Usage: /opt/devcontainer/smoke.sh [base|firewall] [volume|bind]
+# Usage: /opt/devcontainer/smoke.sh [base|firewall]
 set -uo pipefail
 
 VARIANT="${1:-base}"
-WORKSPACE_TYPE="${2:-volume}"
 WORKSPACE="$PWD"
 FAILED=0
 
@@ -22,7 +21,7 @@ check() {
   if "$@" >/dev/null 2>&1; then ok "$desc"; else fail "$desc"; fi
 }
 
-echo "smoke test: variant=$VARIANT workspace=$WORKSPACE_TYPE ($WORKSPACE) user=$(whoami) uid=$(id -u)"
+echo "smoke test: variant=$VARIANT workspace=$WORKSPACE user=$(whoami) uid=$(id -u)"
 
 # --- the agent's own toolchain ---------------------------------------------
 check "claude CLI is on PATH" command -v claude
@@ -121,25 +120,13 @@ readonly_dir() {
 }
 readonly_dir /opt/devcontainer
 
-if [ "$WORKSPACE_TYPE" = "bind" ]; then
-  readonly_dir "$WORKSPACE/.devcontainer"
-  readonly_dir "$WORKSPACE/.git/hooks"
-  # Read-only contents are not enough if the directory can be swapped for another.
-  if mv "$WORKSPACE/.devcontainer" "$WORKSPACE/.devcontainer.smoke" 2>/dev/null; then
-    mv "$WORKSPACE/.devcontainer.smoke" "$WORKSPACE/.devcontainer"
-    fail ".devcontainer can be renamed and replaced"
-  else
-    ok ".devcontainer cannot be renamed away"
-  fi
+# Field 4 of mountinfo is the path of the mount's source on its filesystem.
+if awk '$5 == "/workspaces" { print $4 }' /proc/self/mountinfo | grep -q '/volumes/.*/_data$'; then
+  ok "/workspaces is a Docker volume, not a host directory"
 else
-  # Field 4 of mountinfo is the path of the mount's source on its filesystem.
-  if awk '$5 == "/workspaces" { print $4 }' /proc/self/mountinfo | grep -q '/volumes/.*/_data$'; then
-    ok "/workspaces is a Docker volume, not a host directory"
-  else
-    fail "/workspaces is not a Docker volume"
-  fi
-  check "a sibling checkout can be created next to the project" bash -c 'mkdir /workspaces/.smoke-probe && rmdir /workspaces/.smoke-probe'
+  fail "/workspaces is not a Docker volume"
 fi
+check "a sibling checkout can be created next to the project" bash -c 'mkdir /workspaces/.smoke-probe && rmdir /workspaces/.smoke-probe'
 
 HOOKS_PATH="$(git config --file "${XDG_CONFIG_HOME:-$HOME/.config}/git/config" core.hooksPath 2>/dev/null)"
 if [ -n "$HOOKS_PATH" ]; then

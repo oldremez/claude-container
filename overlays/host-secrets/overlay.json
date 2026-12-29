@@ -4,8 +4,6 @@
   "question": "Does the project need API keys or tokens from the host environment (ANTHROPIC_API_KEY, GITHUB_TOKEN, vendor keys)?",
   "default": false,
   "recommendedWhen": "The project calls paid/authenticated APIs at runtime or in tests. NOT needed just to use Claude Code — that authenticates via the mounted ~/.claude OAuth login.",
-  "requires": [],
-  "conflicts": [],
   "files": [],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/64-secrets-check.sh"],

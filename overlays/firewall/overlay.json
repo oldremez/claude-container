@@ -4,8 +4,6 @@
   "question": "Restrict the container's outbound network to an allowlist (Anthropic APIs, GitHub, package registries)?",
   "default": false,
   "recommendedWhen": "The agent runs unattended, or the repo contains anything you'd mind seeing exfiltrated.",
-  "requires": [],
-  "conflicts": [],
   "files": [
     { "from": "init-firewall.sh", "to": ".devcontainer/firewall/init-firewall.sh", "mode": "0755" },
     { "from": "allowed-domains.txt", "to": ".devcontainer/firewall/allowed-domains.txt", "mode": "0644" }

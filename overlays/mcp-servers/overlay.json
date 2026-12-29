@@ -4,8 +4,6 @@
   "question": "Should the container ship project MCP servers (.mcp.json) pre-enabled for the agent?",
   "default": false,
   "recommendedWhen": "The repo already has an .mcp.json, or the agent needs a project-specific tool server.",
-  "requires": [],
-  "conflicts": [],
   "files": [
     { "from": "mcp.json.example", "to": ".devcontainer/examples/mcp.json.example", "mode": "0644" },
     { "from": "settings.json.example", "to": ".devcontainer/examples/claude-settings.json.example", "mode": "0644" }
