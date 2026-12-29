@@ -1,0 +1,22 @@
+{
+  "id": "codex",
+  "title": "OpenAI Codex as a second agent",
+  "question": "Do you also use OpenAI Codex in this project? It gets its own persisted login, and runs without approval prompts like Claude Code.",
+  "default": false,
+  "recommendedWhen": "The user has a Codex login, or the repo already sets Codex up. An AGENTS.md alone does not mean that.",
+  "requires": [],
+  "conflicts": [],
+  "files": [
+    { "from": "features/codex/devcontainer-feature.json", "to": ".devcontainer/features/codex/devcontainer-feature.json", "mode": "0644" },
+    { "from": "features/codex/install.sh", "to": ".devcontainer/features/codex/install.sh", "mode": "0755" }
+  ],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/69-codex.sh"],
+  "placeholders": [
+    { "name": "{{CODEX_VERSION}}", "prompt": "Version of @openai/codex to install. Look up the current one with `npm view @openai/codex version`", "example": "0.180.0" },
+    { "name": "{{CODEX_CONFIG_HOST_DIR}}", "prompt": "Host directory for Codex's login and history. Do not ask: `${localWorkspaceFolder}/codex-data` with volume, `${localEnv:HOME}/.codex-containers/<org>/<repo>` with bind", "example": "${localWorkspaceFolder}/codex-data" }
+  ],
+  "manualSteps": [
+    "Log in once inside the container: `codex login --device-auth`. Device code login has to be enabled in the ChatGPT security settings first."
+  ]
+}

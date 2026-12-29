@@ -757,3 +757,28 @@ writable, but not below a folder you open in VS Code.
 cannot write to, and turns VS Code's git off for the config folder's window.
 `overlays/project-files` mounts `files/` and links from it. The rest is a rule for the
 person: do not work inside `files/` or `claude-data/` on the host.
+
+---
+
+## 37. Codex cannot start its own sandbox in a hardened container
+
+**Symptom:** Codex starts and answers, but the commands it runs fail:
+
+```
+bwrap: No permissions to create new namespace, likely because the kernel does not
+allow non-privileged user namespaces.
+```
+
+**Cause:** Codex wraps commands in a sandbox built with `bwrap`, which needs a new user
+namespace. Creating one is refused in a container that has no capabilities; `unshare -U`
+fails the same way. The kernel setting the message suggests is not the reason:
+`kernel.unprivileged_userns_clone` was 1 where this was observed.
+
+**What to do:** switch the inner sandbox off (`sandbox_mode = "danger-full-access"`) and
+rely on the container. The name sounds worse than it is here: without the setting there
+is no working sandbox either, only failing commands. Giving the container the
+capabilities or a looser seccomp profile would trade the outer boundary for the inner
+one.
+
+**Where:** `overlays/codex` sets it in `/etc/codex/config.toml`, which the user's own
+`~/.codex/config.toml` overrides.

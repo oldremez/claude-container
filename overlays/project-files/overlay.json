@@ -1,9 +1,9 @@
 {
   "id": "project-files",
   "title": "Untracked project files kept on the host",
-  "question": "Does the project need files that are not in git (.env files, local certificates, small fixtures)? They would live on your machine next to the config, and be linked into the project.",
+  "question": "Does the project need files that are not in git (.env files, local certificates, small fixtures)? They would live on your machine next to the config, and be linked into the project. Or do you need its build output on the host?",
   "default": false,
-  "recommendedWhen": "The repo has an .env.example or reads an .env file, and the workspace type is volume: a clone does not contain those files.",
+  "recommendedWhen": "The repo has an .env.example or reads an .env file, and the workspace type is volume: a clone does not contain those files. Also when a host application opens what the project builds.",
   "requires": [],
   "conflicts": [],
   "workspaces": ["volume"],
@@ -12,7 +12,9 @@
   ],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/68-project-files.sh"],
-  "placeholders": [],
+  "placeholders": [
+    { "name": "{{LINKED_DIRS}}", "prompt": "Directories of build output to keep on the host, relative to the project, separated by spaces. Empty if none. No spaces in a name", "example": "build" }
+  ],
   "manualSteps": [
     "Put the files into files/ next to .devcontainer/, at the same relative paths they have in the project. The setup report lists the paths the project expects. Use development keys only: the agent can read them.",
     "Keep a copy of the values elsewhere (a password manager). files/ is git-ignored, so nothing backs it up."

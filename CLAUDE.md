@@ -76,7 +76,8 @@ version of this section.
    (gotchas #31).
 10. The config is mounted read-only at `/opt/devcontainer` in every variant, and
     scripts run from there. With `volume` the Claude config is the only writable bind
-    mount, plus `/opt/project-files` with the `project-files` overlay. With `bind`, `.devcontainer` and `.git/hooks` are also read-only over the
+    mount, plus `/opt/project-files` and `~/.codex` with the `project-files` and `codex`
+    overlays. With `bind`, `.devcontainer` and `.git/hooks` are also read-only over the
     workspace (gotchas #29, #30).
 11. No shipped script creates `~/.gitconfig` or writes `.git/config`. Template git
     settings go to `~/.config/git/config` (gotchas #30, #32).

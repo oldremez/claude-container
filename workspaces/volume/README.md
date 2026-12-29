@@ -23,6 +23,7 @@ the project.
 github.com/acme/jenga/     the folder you open
   .devcontainer/           the config, in git, read-only in the container
   claude-data/             Claude Code's login, transcripts and history; git-ignored
+  codex-data/              the same for Codex, only with the codex overlay; git-ignored
   files/                   only with the project-files overlay; git-ignored
 ```
 

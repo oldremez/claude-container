@@ -316,14 +316,15 @@ test('the config is mounted read-only at /opt/devcontainer, and run from there',
   }
 });
 
-test('volume workspace: no host directory is writable except the Claude config and project-files', () => {
+test('volume workspace: no host directory is writable except the agents\' data and project-files', () => {
   const writable = (overlays) => readCfg(build({ workspace: 'volume', overlays, out: tmpdir() }).outDir)
     .mounts.filter((m) => m.includes('type=bind') && !m.endsWith(',readonly'));
   assert.deepEqual(writable(['project-files']).slice(1), ['source=${localWorkspaceFolder}/files,target=/opt/project-files,type=bind']);
   const cfg = readCfg(build({ workspace: 'volume', overlays: overlaysFor('volume'), out: tmpdir() }).outDir);
   assert.match(cfg.workspaceMount, /^source=[\w-]+-workspaces,target=\/workspaces,type=volume$/);
   assert.ok(cfg.workspaceFolder.startsWith('/workspaces/'));
-  const writableBinds = writable(overlaysFor('volume').filter((o) => o !== 'project-files'));
+  assert.deepEqual(writable(['codex']).slice(1), ['source=${localWorkspaceFolder}/codex-data,target=/home/node/.codex,type=bind,consistency=cached']);
+  const writableBinds = writable(overlaysFor('volume').filter((o) => !['project-files', 'codex'].includes(o)));
   assert.equal(writableBinds.length, 1, writableBinds.join('\n'));
   assert.match(writableBinds[0], /\/\.claude,/);
 });
@@ -392,7 +393,7 @@ test('project-files: links, relinks, and never overwrites', () => {
   build({ overlays: ['project-files'], out });
   const files = path.join(tmpdir(), 'files');
   const project = tmpdir();
-  const env = { PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_NOSYSTEM: '1', PROJECT_FILES_DIR: files, WORKSPACE_FOLDER: project };
+  const env = { PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_NOSYSTEM: '1', PROJECT_FILES_DIR: files, WORKSPACE_FOLDER: project, PROJECT_LINKED_DIRS: '' };
   const git = (...a) => execFileSync('git', a, { env, cwd: project }).toString().trim();
   const run = () => {
     const r = spawnSync('bash', [path.join(out, '.devcontainer/link-files.sh')], { env, cwd: os.tmpdir() });
@@ -447,8 +448,60 @@ test('project-files: links, relinks, and never overwrites', () => {
   assert.equal(read('same'), 'edited');
 
   fs.rmSync(path.join(files, '.env.local'));
-  assert.match(run(), /removed \.env\.local/);
+  assert.match(run(), /removed the link \.env\.local/);
   assert.throws(() => fs.lstatSync(path.join(project, '.env.local')));
+});
+
+test('project-files: linked directories carry build output to the host, and never destroy it', () => {
+  const out = tmpdir();
+  build({ overlays: ['project-files'], out });
+  const files = path.join(tmpdir(), 'files');
+  const project = tmpdir();
+  fs.mkdirSync(files);
+  const base = { PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_NOSYSTEM: '1', PROJECT_FILES_DIR: files, WORKSPACE_FOLDER: project };
+  const git = (...a) => execFileSync('git', a, { env: base, cwd: project }).toString().trim();
+  const run = (dirs) => {
+    const r = spawnSync('bash', [path.join(out, '.devcontainer/link-files.sh')], { env: { ...base, PROJECT_LINKED_DIRS: dirs }, cwd: os.tmpdir() });
+    assert.equal(r.status, 0, r.stderr.toString());
+    return r.stdout.toString() + r.stderr.toString();
+  };
+  const inProject = (p) => path.join(project, p);
+  const inFiles = (p) => path.join(files, p);
+
+  git('init', '-q');
+  fs.writeFileSync(inProject('.gitignore'), 'build/\ndist/\nfull/\n');
+  for (const d of ['tracked', 'full', 'dist']) fs.mkdirSync(inProject(d));
+  fs.writeFileSync(inProject('tracked/a'), 'a');
+  fs.writeFileSync(inProject('full/a'), 'a');
+  git('add', '.gitignore', 'tracked');
+
+  const first = run('build dist out/models tracked full');
+  assert.match(first, /tracked\/ has files tracked/);
+  assert.match(first, /full already exists in the project and is not empty/);
+  assert.equal(fs.readFileSync(inProject('full/a'), 'utf8'), 'a');
+  for (const d of ['build', 'dist', 'out/models']) assert.ok(fs.lstatSync(inProject(d)).isSymbolicLink(), d);
+  assert.ok(!git('status', '--short', '--untracked-files=all').includes('??'));
+
+  fs.mkdirSync(inProject('build/part'));
+  fs.writeFileSync(inProject('build/part/x.stl'), 'solid');
+  const intact = () => {
+    assert.ok(fs.lstatSync(inFiles('build/part/x.stl')).isFile());
+    assert.equal(fs.readFileSync(inFiles('build/part/x.stl'), 'utf8'), 'solid');
+  };
+  intact();
+  run('build dist out/models tracked full');
+  intact();
+
+  // Dropped from the config: the link goes, the output stays.
+  run('dist out/models');
+  intact();
+
+  // Replaced by a tool that recreated the directory: reported, nothing deleted.
+  fs.rmSync(inProject('dist'));
+  fs.mkdirSync(inProject('dist'));
+  fs.writeFileSync(inProject('dist/new'), 'n');
+  assert.match(run('dist'), /dist already exists/);
+  assert.equal(fs.readFileSync(inProject('dist/new'), 'utf8'), 'n');
 });
 
 test('volume workspace: the configs repo ignores what the container writes, whatever it writes', () => {
@@ -457,13 +510,13 @@ test('volume workspace: the configs repo ignores what the container writes, what
   execFileSync('git', ['init', '-q', out]);
   const source = readCfg(out).mounts.find((m) => m.includes('/.claude,'));
   assert.ok(source.startsWith('source=${localWorkspaceFolder}/claude-data,'), source);
-  for (const [dir, secret] of [['files', '.env'], ['claude-data', '.credentials.json']]) {
+  for (const [dir, secret] of [['files', '.env'], ['claude-data', '.credentials.json'], ['codex-data', 'auth.json']]) {
     fs.mkdirSync(path.join(out, dir));
     fs.writeFileSync(path.join(out, dir, '.gitignore'), '!*\n');
     fs.writeFileSync(path.join(out, dir, secret), 'SECRET=1');
   }
   const seen = execFileSync('git', ['status', '--short', '--untracked-files=all'], { cwd: out }).toString();
-  assert.ok(seen.includes('.devcontainer/postCreate.sh') && !/files\/\.|claude-data/.test(seen), seen);
+  assert.ok(seen.includes('.devcontainer/postCreate.sh') && !/files\/\.|(claude|codex)-data/.test(seen), seen);
   assert.equal(parseJsonc(fs.readFileSync(path.join(out, '.vscode/settings.json'), 'utf8'))['git.enabled'], false);
 });
 
@@ -605,7 +658,7 @@ test('initializeCommand creates exactly the mount sources that may not exist', (
     assert.equal(cfg.initializeCommand[2], source, 'initializeCommand path and mount source must be byte-identical');
 
     // Not a missing sibling repo: an empty directory there would hide the mistake.
-    const created = cfg.mounts.filter((m) => /\/\.git\/hooks,|\/opt\/project-files,/.test(m));
+    const created = cfg.mounts.filter((m) => /\/\.git\/hooks,|\/opt\/project-files,|\/\.codex,/.test(m));
     assert.deepEqual(cfg.initializeCommand.slice(3), created.map((m) => /source=([^,]+),/.exec(m)[1]));
   }
 });

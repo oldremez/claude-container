@@ -179,6 +179,7 @@ For each directory under `overlays/`, read its `overlay.json` and ask the
 | `persist-caches` | shell history + package cache volumes | yes |
 | `mcp-servers` | project MCP servers pre-enabled | no |
 | `project-files` | `.env` and other untracked files, linked in from the host | no; yes if the project reads any |
+| `codex` | OpenAI Codex as a second agent | no; yes if the user has a Codex login |
 | `host-secrets` | forward host env secrets | no |
 | `uv-python` | `uv` / `uvx` tooling | no |
 | `browser-testing` | headless browser for e2e | no |
@@ -208,6 +209,14 @@ Then apply these **decision rules**, and tell the user when one fires:
   Find the paths from `.env.example`, `.gitignore` and the code, and list each path
   with the variable **names** it needs. Never ask for the values, and never create the
   files yourself: `files/` is git-ignored, so they could not reach the user anyway.
+- If `volume` and something on the host opens what the project builds (a slicer, a
+  browser, an office application) → offer `project-files` with that directory in
+  `{{LINKED_DIRS}}`. Otherwise leave it empty.
+- If `codex` is chosen and the user declined bypass-permissions (question 6) → set
+  `approval_policy = "on-request"` in `features/codex/install.sh`, and list it in
+  `localChanges`. Keep `sandbox_mode`: Codex's own sandbox cannot start here.
+- If `codex` and `firewall` are both chosen → add Codex's hosts to the allowlist
+  (`overlays/codex/README.md`).
 - If `volume` and the project uses pnpm → `persist-caches` is still useful for shell
   history, but drop its package cache volume. pnpm's store should sit in
   `/workspaces`, on the project's filesystem, so that it can hard-link.
@@ -322,9 +331,10 @@ you skipped.
     or absent **iff** the firewall overlay was chosen.
 12. `.devcontainer` is mounted at `/opt/devcontainer`, ending in `,readonly`. With
     `bind`, so are `.devcontainer` and `.git/hooks` over the workspace. With
-    `volume`, the only writable bind mounts are the Claude config and, **iff** the
-    `project-files` overlay was chosen, `/opt/project-files`. For
-    both, `git check-ignore claude-data/x files/x` in the config folder must list them.
+    `volume`, the only writable bind mounts are the Claude config and, **iff** their
+    overlays were chosen, `/opt/project-files` and `~/.codex`. For
+    both, `git check-ignore claude-data/x codex-data/x files/x` in the config folder must
+    list them.
 13. Outside the firewall files, nothing in `.devcontainer/` calls `sudo`.
 14. Every `./features/<id>` in `features` exists, with a matching `id` and an
     executable `install.sh`.

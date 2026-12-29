@@ -62,7 +62,7 @@ jobs:
             smoke: base
           - name: typical
             workspace: volume
-            overlays: 'git-ai-commit,persist-caches,project-files'
+            overlays: 'git-ai-commit,persist-caches,project-files,codex'
             smoke: base
           - name: firewalled
             workspace: volume

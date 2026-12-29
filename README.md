@@ -118,7 +118,8 @@ Details and rationale: [base/README.md](base/README.md).
 | [`sibling-repos`](overlays/sibling-repos/) | Mount a neighbouring repo the project depends on (`bind` only) | no |
 | [`persist-caches`](overlays/persist-caches/) | Shell history + package cache across rebuilds | **yes** |
 | [`mcp-servers`](overlays/mcp-servers/) | Project MCP servers, actually *enabled* | no |
-| [`project-files`](overlays/project-files/) | Keep `.env` and other untracked files on the host, linked into the project (`volume` only) | no |
+| [`project-files`](overlays/project-files/) | Keep `.env`, other untracked files and build output on the host, linked into the project (`volume` only) | no |
+| [`codex`](overlays/codex/) | OpenAI Codex as a second agent, with a persisted login | no |
 | [`host-secrets`](overlays/host-secrets/) | Forward host env vars without committing them | no |
 | [`uv-python`](overlays/uv-python/) | `uv`/`uvx` toolchain, with a pre-warm step | no |
 | [`browser-testing`](overlays/browser-testing/) | Headless browser so the agent can run e2e tests | no |
