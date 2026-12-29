@@ -8,9 +8,6 @@
 
 # --- Claude Code: required ---------------------------------------------------
 api.anthropic.com
-# Feature flags / telemetry. Without it the CLI still works but stalls on
-# startup requests until they time out.
-statsig.anthropic.com
 # Crash reporting.
 sentry.io
 # Needed for the interactive `claude auth login` OAuth flow (subscription

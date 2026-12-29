@@ -96,7 +96,10 @@ while read -r domain; do
   domain="$(printf '%s' "$domain" | tr -d '[:space:]')"
   [ -z "$domain" ] && continue
 
-  ips="$(getent ahostsv4 "$domain" 2>/dev/null | awk '{print $1}' | sort -u)"
+  # `|| true`: getent exits 2 for a name that does not resolve, and under
+  # `set -e` + pipefail that would end the script here, before the policy flips
+  # to DROP. One dead hostname would leave the container with open egress.
+  ips="$(getent ahostsv4 "$domain" 2>/dev/null | awk '{print $1}' | sort -u || true)"
   if [ -z "$ips" ]; then
     echo "init-firewall: WARNING could not resolve $domain — it will be BLOCKED" >&2
     continue

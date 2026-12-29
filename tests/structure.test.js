@@ -297,6 +297,16 @@ test('local features referenced by a variant are shipped with it', () => {
   }
 });
 
+test('an unresolvable allowlist entry does not abort the firewall script', () => {
+  // Runs the script's own lookup line under its own shell options. `.invalid`
+  // is reserved and never resolves.
+  const src = fs.readFileSync(path.join(ROOT, 'overlays/firewall/init-firewall.sh'), 'utf8');
+  const lookup = src.split('\n').find((l) => /^\s*ips="\$\(getent/.test(l));
+  assert.ok(lookup, 'lookup line not found');
+  const out = execFileSync('bash', ['-c', `set -euo pipefail\ndomain=nope.invalid\n${lookup}\necho "survived[$ips]"`]);
+  assert.equal(out.toString().trim(), 'survived[]');
+});
+
 test('the bypass alias snippet refuses to run as root', () => {
   // Belt and braces with the fragment above: even if someone sets
   // remoteUser: root by hand, the alias must not be installed.
