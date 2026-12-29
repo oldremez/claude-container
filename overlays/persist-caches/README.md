@@ -12,12 +12,17 @@ Deliberate asymmetry, and it's the interesting part of this overlay:
 | Mount type | **host bind** | **named volume** |
 | If it's lost | you're logged out, all conversation history gone, unrecoverable | one slow `npm ci` |
 | Lives on | the host filesystem | the Docker VM's disk image |
-| Survives `colima delete` / Docker factory reset | yes | **no** |
+| Survives `colima delete --data` / Docker factory reset | yes | **no** |
 | Speed | slower on macOS/Windows (virtiofs/gRPC-FUSE) | native |
 
 So: irreplaceable data goes on a host bind and eats the performance cost.
 Regenerable data goes on a fast volume and accepts the risk. Don't "simplify"
 by making them the same type.
+
+With a volume workspace and **pnpm**, drop the package cache volume and keep the
+history one. pnpm hard-links from its store into `node_modules`, which only works on
+one filesystem; left alone, it is expected to put the store in `/workspaces`, on the
+same volume as the project.
 
 ## The ownership gotcha
 

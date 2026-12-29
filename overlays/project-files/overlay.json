@@ -1,0 +1,22 @@
+{
+  "id": "project-files",
+  "title": "Untracked project files kept on the host",
+  "question": "Does the project need files that are not in git (.env files, local certificates, small fixtures)? They would live on your machine next to the config, and be linked into the project.",
+  "default": false,
+  "recommendedWhen": "The repo has an .env.example or reads an .env file, and the workspace type is volume: a clone does not contain those files.",
+  "requires": [],
+  "conflicts": [],
+  "workspaces": ["volume"],
+  "files": [
+    { "from": "link-files.sh", "to": ".devcontainer/link-files.sh", "mode": "0755" },
+    { "from": "config-folder.gitignore", "to": ".gitignore", "mode": "0644" },
+    { "from": "config-folder.vscode-settings.json", "to": ".vscode/settings.json", "mode": "0644" }
+  ],
+  "fragment": "devcontainer.fragment.json",
+  "postCreate": ["postCreate.d/68-project-files.sh"],
+  "placeholders": [],
+  "manualSteps": [
+    "Put the files into files/ next to .devcontainer/, at the same relative paths they have in the project. The setup report lists the paths the project expects. Use development keys only: the agent can read them.",
+    "Keep a copy of the values elsewhere (a password manager). files/ is git-ignored, so nothing backs it up."
+  ]
+}

@@ -3,10 +3,15 @@
 # variant. Everything here is a claim the template makes about the container it
 # produces; if a claim can't be checked from inside, it doesn't belong here.
 #
-# Usage: smoke.sh [firewall]
+# Run it from the workspace folder. CI ships it inside .devcontainer/, because with
+# a volume workspace that is the only directory the container gets from outside.
+#
+# Usage: /opt/devcontainer/smoke.sh [base|firewall] [volume|bind]
 set -uo pipefail
 
 VARIANT="${1:-base}"
+WORKSPACE_TYPE="${2:-volume}"
+WORKSPACE="$PWD"
 FAILED=0
 
 ok()   { echo "  ok    $*"; }
@@ -17,7 +22,7 @@ check() {
   if "$@" >/dev/null 2>&1; then ok "$desc"; else fail "$desc"; fi
 }
 
-echo "smoke test: variant=$VARIANT user=$(whoami) uid=$(id -u)"
+echo "smoke test: variant=$VARIANT workspace=$WORKSPACE_TYPE ($WORKSPACE) user=$(whoami) uid=$(id -u)"
 
 # --- the agent's own toolchain ---------------------------------------------
 check "claude CLI is on PATH" command -v claude
@@ -50,6 +55,18 @@ if grep -q "hasTrustDialogAccepted" "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2
   ok "workspace trust pre-accepted"
 else
   fail "workspace trust not pre-accepted — project settings will be ignored"
+fi
+
+# --- git config (gotchas #32) -----------------------------------------------
+if [ -e "$HOME/.gitconfig" ] && ! git config --file "$HOME/.gitconfig" user.email >/dev/null 2>&1; then
+  fail "$HOME/.gitconfig exists without an identity — it blocks VS Code from copying the host's"
+else
+  ok "nothing in the setup created a ~/.gitconfig of its own"
+fi
+if git config --file "${XDG_CONFIG_HOME:-$HOME/.config}/git/config" --get-all safe.directory >/dev/null 2>&1; then
+  ok "safe.directory is set in ~/.config/git/config"
+else
+  fail "safe.directory is missing from ~/.config/git/config"
 fi
 
 # --- bypass permissions -----------------------------------------------------
@@ -88,25 +105,61 @@ else
   if [ "$(status_field NoNewPrivs)" = "1" ]; then ok "no-new-privileges is set"; else fail "no-new-privileges is not set"; fi
 fi
 
-# --- host-executed files (gotchas #29, #30) ---------------------------------
-WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# --- workspace and host-executed files (gotchas #29, #30, #33) --------------
 check "workspace is writable" test -w "$WORKSPACE"
-for dir in .devcontainer .git/hooks; do
-  if [ ! -d "$WORKSPACE/$dir" ]; then
-    fail "$dir is missing from $WORKSPACE (run this script from the workspace root)"
-  elif touch "$WORKSPACE/$dir/.smoke" 2>/dev/null; then
-    rm -f "$WORKSPACE/$dir/.smoke"
-    fail "$dir is writable — it holds code that runs on the host"
+check "workspace is a git checkout git will work in" git -C "$WORKSPACE" status --short
+
+readonly_dir() {
+  if [ ! -d "$1" ]; then
+    fail "$1 is missing (run this script from the workspace root)"
+  elif touch "$1/.smoke" 2>/dev/null; then
+    rm -f "$1/.smoke"
+    fail "$1 is writable — it holds code that runs on the host"
   else
-    ok "$dir is read-only"
+    ok "$1 is read-only"
   fi
-done
-# Read-only contents are not enough if the directory can be swapped for another.
-if mv "$WORKSPACE/.devcontainer" "$WORKSPACE/.devcontainer.smoke" 2>/dev/null; then
-  mv "$WORKSPACE/.devcontainer.smoke" "$WORKSPACE/.devcontainer"
-  fail ".devcontainer can be renamed and replaced"
+}
+readonly_dir /opt/devcontainer
+
+if [ "$WORKSPACE_TYPE" = "bind" ]; then
+  readonly_dir "$WORKSPACE/.devcontainer"
+  readonly_dir "$WORKSPACE/.git/hooks"
+  # Read-only contents are not enough if the directory can be swapped for another.
+  if mv "$WORKSPACE/.devcontainer" "$WORKSPACE/.devcontainer.smoke" 2>/dev/null; then
+    mv "$WORKSPACE/.devcontainer.smoke" "$WORKSPACE/.devcontainer"
+    fail ".devcontainer can be renamed and replaced"
+  else
+    ok ".devcontainer cannot be renamed away"
+  fi
 else
-  ok ".devcontainer cannot be renamed away"
+  # Field 4 of mountinfo is the path of the mount's source on its filesystem.
+  if awk '$5 == "/workspaces" { print $4 }' /proc/self/mountinfo | grep -q '/volumes/.*/_data$'; then
+    ok "/workspaces is a Docker volume, not a host directory"
+  else
+    fail "/workspaces is not a Docker volume"
+  fi
+  check "a sibling checkout can be created next to the project" bash -c 'mkdir /workspaces/.smoke-probe && rmdir /workspaces/.smoke-probe'
+fi
+
+HOOKS_PATH="$(git config --file "${XDG_CONFIG_HOME:-$HOME/.config}/git/config" core.hooksPath 2>/dev/null)"
+if [ -n "$HOOKS_PATH" ]; then
+  readonly_dir "$HOOKS_PATH"
+  check "the commit-message hook is executable" test -x "$HOOKS_PATH/prepare-commit-msg"
+fi
+
+# --- project-files ----------------------------------------------------------
+if [ -d /opt/project-files ]; then
+  # CI puts this file there before the container exists; nothing in here linked it.
+  if [ -e /opt/project-files/.env.ci ]; then
+    check "a file present before the start was linked" test -L "$WORKSPACE/.env.ci"
+  fi
+  check "the shared folder is writable" touch /opt/project-files/.smoke-probe
+  /opt/devcontainer/link-files.sh >/dev/null 2>&1
+  check "a new file is linked" test -L "$WORKSPACE/.smoke-probe"
+  check "git does not see the link" git -C "$WORKSPACE" check-ignore -q .smoke-probe
+  rm -f /opt/project-files/.smoke-probe
+  /opt/devcontainer/link-files.sh >/dev/null 2>&1
+  check "the link of a deleted file is removed" test ! -L "$WORKSPACE/.smoke-probe"
 fi
 
 # --- cache volumes ----------------------------------------------------------

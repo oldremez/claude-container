@@ -7,7 +7,8 @@ instead — stop reading this file.
 ## What this repo is
 
 A dev container template for agent-driven development, structured as a **base
-layer plus opt-in overlays**, assembled by an agent that follows `SETUP.md`.
+layer, one of two workspace types, and opt-in overlays**, assembled by an agent that
+follows `SETUP.md`. This repo's own container is where that agent runs.
 
 It ships no product code. Its output is a `.devcontainer/` in someone else's
 repo. That means the deliverable is **correctness plus explanation**: a
@@ -32,6 +33,7 @@ a tool that drops them.
 
 ```
 base/          Everything an agent container always needs. Nothing optional.
+workspaces/    volume (default) or bind. Exactly one is merged, before the overlays.
 overlays/<id>/ One concern each. Self-contained: manifest + fragment + snippets + README.
 docs/          gotchas.md (why) and troubleshooting.md (symptom → cause).
 tests/         Drift guards + merge-rule unit tests + in-container smoke test.
@@ -51,13 +53,13 @@ version of this section.
 
 1. Every overlay directory has `overlay.json` + `README.md`, and the manifest's
    `id` matches the directory name.
-2. Every path a manifest declares (`files[]`, `postCreate[]`, `fragment`)
+2. The same holds for `workspaces/<type>/` with `workspace.json`. Every path a manifest declares (`files[]`, `postCreate[]`, `fragment`)
    exists.
-3. `postCreate.d/` numbering: base owns `10`–`59`, overlays own `60`–`89`, and
+3. `postCreate.d/` numbering: base and workspace types own `10`–`59`, overlays own `60`–`89`, and
    no number is used twice. **The prefix is the ordering contract** — an
    overlay that must run after another's snippet says so with its number.
 4. Every `{{PLACEHOLDER}}` is documented: base's in `base/README.md`, an
-   overlay's in its `overlay.json` `placeholders[]`.
+   overlay's or workspace type's in its manifest's `placeholders[]`.
 5. Every overlay id appears in both `README.md` and `SETUP.md`. Adding an
    overlay without telling the setup agent about it means it never gets used.
 6. Every shell file passes `bash -n`; every JSON/JSONC file parses.
@@ -69,9 +71,18 @@ version of this section.
    `no-new-privileges`, or call `sudo`. An overlay that needs a system package or
    a particular owner on a directory ships a local build-time feature instead
    (gotchas #31).
-10. `.devcontainer` and `.git/hooks` are mounted read-only in every variant
-    (gotchas #29, #30).
-11. No secrets anywhere.
+10. The config is mounted read-only at `/opt/devcontainer` in every variant, and
+    scripts run from there. With `volume` the Claude config is the only writable bind
+    mount, plus `/opt/project-files` with the `project-files` overlay. With `bind`, `.devcontainer` and `.git/hooks` are also read-only over the
+    workspace (gotchas #29, #30).
+11. No shipped script creates `~/.gitconfig` or writes `.git/config`. Template git
+    settings go to `~/.config/git/config` (gotchas #30, #32).
+12. No secrets anywhere, and no developer's identity or public keys either.
+
+13. An overlay works with both workspace types, or lists the ones it supports in
+    `workspaces` in its manifest. It must not add files to the project itself.
+14. `postStartCommand` and `postAttachCommand` are always objects keyed by overlay id.
+    As a string, the last overlay merged would silently replace the others'.
 
 ## Adding an overlay
 
@@ -139,11 +150,25 @@ Until the script is fixed, do not read its failure as a problem with your
 change. Run what CI runs:
 
 ```bash
-node tests/build-variant.js --out /tmp/v-all \
-  --overlays "$(node tests/build-variant.js --list | awk '{print $1}' | paste -sd, -)"
+for w in volume bind; do
+  node tests/build-variant.js --workspace "$w" --out "/tmp/v-$w-all" \
+    --overlays "$(node tests/build-variant.js --list --workspace "$w" | awk '{print $1}' | paste -sd, -)"
+done
 shellcheck -e SC1091,SC2148 \
-  $(find /tmp/v-all -name '*.sh' -o -name 'prepare-commit-msg') tests/smoke.sh
+  $(find /tmp/v-volume-all /tmp/v-bind-all -name '*.sh' -o -name 'prepare-commit-msg') tests/smoke.sh
 ```
+
+## Committing to this repo
+
+Commit and push only when asked. Commits must be signed, with the identity and
+signing settings inherited from the host. Signing asks the developer for approval
+on the host, so tell them before you commit.
+
+If the identity is missing or signing fails, run `.devcontainer/git-doctor.sh`,
+report the result and leave the changes uncommitted. Do not pass `-c user.name` or
+`-c user.email`, set an identity, use `--no-gpg-sign`, or turn `commit.gpgsign`
+off. An absent `commit.gpgsign` is the same failure: it means the host's config
+did not arrive, not that signing is optional.
 
 ## Things deliberately NOT here
 

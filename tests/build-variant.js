@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Assemble base + overlays into a real .devcontainer/ directory.
+// Assemble base + a workspace type + overlays into a real .devcontainer/ directory.
 //
 // This exists so CI can BUILD each variant for real. It is not the setup path
 // for humans — SETUP.md is, and an agent following it merges textually so the
@@ -8,7 +8,8 @@
 //
 // Usage:
 //   node tests/build-variant.js --overlays firewall,git-ai-commit --out /tmp/v1
-//   node tests/build-variant.js --list
+//   node tests/build-variant.js --workspace bind --out /tmp/v2     (default: volume)
+//   node tests/build-variant.js --list [--workspace bind]          (overlays that support it)
 
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +17,8 @@ const { parseJsonc, applyFragment, findPlaceholders } = require('./merge');
 
 const ROOT = path.resolve(__dirname, '..');
 const OVERLAYS_DIR = path.join(ROOT, 'overlays');
+const WORKSPACES_DIR = path.join(ROOT, 'workspaces');
+const DEFAULT_WORKSPACE = 'volume';
 
 // CI defaults. Deliberately boring and self-consistent: the point of a CI build
 // is to prove the assembly works, not to model anyone's real project.
@@ -25,6 +28,10 @@ const DEFAULT_PLACEHOLDERS = {
   '{{REMOTE_USER}}': 'node',
   '{{CLAUDE_CONFIG_HOST_DIR}}': '${localEnv:HOME}/.claude-containers/ci/sample',
   '{{FORWARD_PORTS}}': '3000',
+  '{{VOLUME_PREFIX}}': 'ci-sample',
+  // Public and small, so that CI performs a real clone without credentials.
+  '{{CLONE_URL}}': 'https://github.com/oldremez/claude-container.git',
+  '{{PUSH_URL}}': 'git@github.com:oldremez/claude-container.git',
   '{{PROJECT_INSTALL_CMD}}': 'echo "no dependencies to install"',
   '{{SIBLING_REPO}}': 'sample-data',
   '{{SIBLING_ENV_VAR}}': 'SAMPLE_DATA_DIR',
@@ -36,22 +43,28 @@ const DEFAULT_PLACEHOLDERS = {
   '{{BROWSER_INSTALL_CMD}}': 'echo "browser install skipped in CI"',
 };
 
-function listOverlays() {
-  return fs
-    .readdirSync(OVERLAYS_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name)
-    .sort();
-}
+const listDirs = (dir) => fs
+  .readdirSync(dir, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name)
+  .sort();
 
-function readOverlay(id) {
-  const dir = path.join(OVERLAYS_DIR, id);
-  const manifestPath = path.join(dir, 'overlay.json');
-  if (!fs.existsSync(manifestPath)) {
-    throw new Error(`overlay "${id}" has no overlay.json`);
-  }
+/** Every overlay, or only those that support the given workspace type. */
+function listOverlays(workspace) {
+  return listDirs(OVERLAYS_DIR).filter((id) => !workspace || supports(readOverlay(id).manifest, workspace));
+}
+const listWorkspaces = () => listDirs(WORKSPACES_DIR);
+
+// An overlay without a `workspaces` field works with every type.
+const supports = (manifest, workspace) => !manifest.workspaces || manifest.workspaces.includes(workspace);
+
+function readManifest(dir, file) {
+  const manifestPath = path.join(dir, file);
+  if (!fs.existsSync(manifestPath)) throw new Error(`${manifestPath} does not exist`);
   return { dir, manifest: parseJsonc(fs.readFileSync(manifestPath, 'utf8')) };
 }
+const readOverlay = (id) => readManifest(path.join(OVERLAYS_DIR, id), 'overlay.json');
+const readWorkspace = (id) => readManifest(path.join(WORKSPACES_DIR, id), 'workspace.json');
 
 function substitute(text, placeholders) {
   let out = text;
@@ -69,6 +82,11 @@ function readConfig(file, placeholders) {
   return parseJsonc(substitute(fs.readFileSync(file, 'utf8'), placeholders));
 }
 
+function walkFiles(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walkFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+
 function copyFile(from, to, mode, placeholders) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   const raw = fs.readFileSync(from, 'utf8');
@@ -79,7 +97,7 @@ function copyFile(from, to, mode, placeholders) {
 /**
  * @returns {{outDir: string, conflicts: Array, unresolved: Array}}
  */
-function build({ overlays = [], out, placeholders = {} }) {
+function build({ workspace = DEFAULT_WORKSPACE, overlays = [], out, placeholders = {} }) {
   const ph = { ...DEFAULT_PLACEHOLDERS, ...placeholders };
   const dcDir = path.join(out, '.devcontainer');
   fs.rmSync(out, { recursive: true, force: true });
@@ -87,16 +105,22 @@ function build({ overlays = [], out, placeholders = {} }) {
 
   // --- base ---------------------------------------------------------------
   let config = readConfig(path.join(ROOT, 'base/devcontainer.json'), ph);
-  copyFile(path.join(ROOT, 'base/postCreate.sh'), path.join(dcDir, 'postCreate.sh'), '755', ph);
+  for (const f of ['postCreate.sh', 'git-doctor.sh']) {
+    copyFile(path.join(ROOT, 'base', f), path.join(dcDir, f), '755', ph);
+  }
   for (const f of fs.readdirSync(path.join(ROOT, 'base/postCreate.d')).sort()) {
     copyFile(path.join(ROOT, 'base/postCreate.d', f), path.join(dcDir, 'postCreate.d', f), '644', ph);
   }
 
   const conflicts = [];
 
-  // --- overlays -----------------------------------------------------------
-  for (const id of overlays) {
-    const { dir, manifest } = readOverlay(id);
+  // --- workspace type, then overlays ---------------------------------------
+  const parts = [readWorkspace(workspace), ...overlays.map(readOverlay)];
+  for (const { dir, manifest } of parts) {
+    const id = manifest.id;
+    if (!supports(manifest, workspace)) {
+      throw new Error(`overlay "${id}" does not support the "${workspace}" workspace`);
+    }
 
     for (const file of manifest.files || []) {
       copyFile(path.join(dir, file.from), path.join(out, file.to), file.mode, ph);
@@ -116,6 +140,22 @@ function build({ overlays = [], out, placeholders = {} }) {
   const serialized = substitute(JSON.stringify(config, null, 2), ph);
   fs.writeFileSync(path.join(dcDir, 'devcontainer.json'), serialized + '\n');
 
+  // The record an update starts from; SETUP.md describes the format. Only the
+  // placeholders this variant uses.
+  const used = new Set(['base', path.join('workspaces', workspace), ...overlays.map((o) => path.join('overlays', o))]
+    .flatMap((d) => walkFiles(path.join(ROOT, d)))
+    .filter((f) => !/README\.md$|(overlay|workspace)\.json$/.test(f))
+    .flatMap((f) => findPlaceholders(fs.readFileSync(f, 'utf8'))));
+  fs.writeFileSync(path.join(dcDir, 'template.json'), JSON.stringify({
+    template: 'https://github.com/oldremez/claude-container',
+    commit: null, // real setups record the template commit; CI has no use for it
+    workspace,
+    overlays,
+    // Names without braces, so that the unresolved-placeholder check stays simple.
+    values: Object.fromEntries([...used].sort().map((k) => [k.slice(2, -2), ph[k]])),
+    localChanges: [],
+  }, null, 2) + '\n');
+
   // Placeholders are the single most common assembly bug, so surface any that
   // survived rather than shipping a container that fails at run time.
   const unresolved = [];
@@ -132,7 +172,7 @@ function build({ overlays = [], out, placeholders = {} }) {
   return { outDir: out, conflicts, unresolved };
 }
 
-module.exports = { build, listOverlays, readOverlay, DEFAULT_PLACEHOLDERS };
+module.exports = { build, listOverlays, listWorkspaces, readOverlay, readWorkspace, DEFAULT_PLACEHOLDERS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -142,7 +182,7 @@ if (require.main === module) {
   };
 
   if (argv.includes('--list')) {
-    for (const id of listOverlays()) {
+    for (const id of listOverlays(arg('workspace'))) {
       const { manifest } = readOverlay(id);
       console.log(`${id.padEnd(20)} ${manifest.title}`);
     }
@@ -151,11 +191,12 @@ if (require.main === module) {
 
   const out = arg('out');
   if (!out) {
-    console.error('usage: build-variant.js --out <dir> [--overlays a,b]');
+    console.error('usage: build-variant.js --out <dir> [--workspace volume|bind] [--overlays a,b]');
     process.exit(2);
   }
 
   const result = build({
+    workspace: arg('workspace') || DEFAULT_WORKSPACE,
     overlays: (arg('overlays') || '').split(',').filter(Boolean),
     out: path.resolve(out),
   });

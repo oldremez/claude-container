@@ -4,6 +4,11 @@ For projects whose runtime dependency is another checkout: a data repo, a
 shared library you edit in lockstep, a monorepo neighbour outside the
 workspace root.
 
+**`bind` workspaces only.** With a volume workspace the opened folder is not next to
+your other checkouts, and bind-mounting one would give the host files that the agent
+writes again. Clone the neighbour into `/workspaces/` inside the container instead,
+next to the project. It is on the same volume.
+
 ## The two things that go wrong
 
 **1. A missing source directory stops the container from starting.** The

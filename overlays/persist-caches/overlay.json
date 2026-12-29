@@ -16,6 +16,6 @@
     { "name": "{{PACKAGE_CACHE_DIR}}", "prompt": "Container path of the package manager's cache. Must be under the remote user's home (see README)", "example": "/home/node/.npm  (pnpm: /home/node/.local/share/pnpm/store, pip/uv: /home/vscode/.cache/uv, cargo: /home/vscode/.cargo/registry with CARGO_HOME set to match)" }
   ],
   "manualSteps": [
-    "These volumes are named after the project. `docker volume rm <project>-pkgcache` if a corrupt cache ever needs resetting."
+    "These volumes are named after the owner and project. `docker volume rm <owner>-<project>-pkgcache` if a corrupt cache ever needs resetting."
   ]
 }

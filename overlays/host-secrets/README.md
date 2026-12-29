@@ -34,10 +34,11 @@ Code may not inherit a shell profile at all on macOS — if a variable is set in
 
 ## Related, and different
 
-- **`.env` in the workspace** — bind-mounted with the repo, so it's already
-  visible in the container. Keep it gitignored. Container-side path overrides
+- **`.env` in the workspace** — with a `bind` workspace it is mounted with the repo,
+  so it's already visible in the container. With `volume` it is not there: a clone
+  has no ignored files. Use [`project-files`](../project-files/). Keep it gitignored. Container-side path overrides
   (like a sibling repo's location) belong in `containerEnv`, which wins over
   `.env` for loaders that don't overwrite existing variables.
-- **`GITHUB_TOKEN`** — usually unnecessary: the devcontainer CLI forwards git
-  credentials and the SSH agent for `git push`. A token is for *API* calls
+- **`GITHUB_TOKEN`** — usually unnecessary: VS Code forwards the SSH agent, and
+  by default git credentials, for `git push`. A token is for *API* calls
   (`gh`, REST rate limits).

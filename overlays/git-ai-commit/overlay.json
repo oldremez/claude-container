@@ -1,13 +1,13 @@
 {
   "id": "git-ai-commit",
   "title": "AI-drafted commit messages",
-  "question": "Prefill commit messages from the staged diff using the local `claude` CLI (a tracked prepare-commit-msg hook)?",
+  "question": "Prefill commit messages from the staged diff using the local `claude` CLI (a prepare-commit-msg hook)?",
   "default": true,
   "recommendedWhen": "Almost always — it degrades to a normal commit whenever anything goes wrong.",
   "requires": [],
   "conflicts": [],
   "files": [
-    { "from": "githooks/prepare-commit-msg", "to": ".githooks/prepare-commit-msg", "mode": "0755" }
+    { "from": "githooks/prepare-commit-msg", "to": ".devcontainer/githooks/prepare-commit-msg", "mode": "0755" }
   ],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/62-git-hooks.sh"],

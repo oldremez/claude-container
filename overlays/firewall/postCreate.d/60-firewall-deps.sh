@@ -13,8 +13,8 @@ sudo apt-get install -y -qq --no-install-recommends \
 # NOPASSWD:ALL.
 #
 # The script is only safe to run as root because the agent cannot edit it:
-# .devcontainer/ is mounted read-only (gotchas #29).
-FW_PATH="${WORKSPACE_FOLDER:-$PWD}/.devcontainer/firewall/init-firewall.sh"
+# the config is mounted read-only at /opt/devcontainer (gotchas #29).
+FW_PATH="$SCRIPT_DIR/firewall/init-firewall.sh"
 printf '%s ALL=(root) NOPASSWD: %s\n' "$(whoami)" "$FW_PATH" \
   | sudo tee /etc/sudoers.d/devcontainer-firewall >/dev/null
 sudo chmod 0440 /etc/sudoers.d/devcontainer-firewall

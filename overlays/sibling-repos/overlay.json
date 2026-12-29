@@ -6,6 +6,7 @@
   "recommendedWhen": "The project reads a path outside its own tree at runtime.",
   "requires": [],
   "conflicts": [],
+  "workspaces": ["bind"],
   "files": [],
   "fragment": "devcontainer.fragment.json",
   "postCreate": [],

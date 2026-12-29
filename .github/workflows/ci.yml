@@ -23,9 +23,11 @@ jobs:
 
       - name: Assemble every variant (fails on unresolved placeholders)
         run: |
-          node tests/build-variant.js --out /tmp/v-base
-          node tests/build-variant.js --out /tmp/v-all \
-            --overlays "$(node tests/build-variant.js --list | awk '{print $1}' | paste -sd, -)"
+          for w in volume bind; do
+            node tests/build-variant.js --workspace "$w" --out "/tmp/v-$w-base"
+            node tests/build-variant.js --workspace "$w" --out "/tmp/v-$w-all" \
+              --overlays "$(node tests/build-variant.js --list --workspace "$w" | awk '{print $1}' | paste -sd, -)"
+          done
 
       - name: shellcheck
         run: |
@@ -33,14 +35,15 @@ jobs:
           # Lint the ASSEMBLED scripts, not the raw templates: a template with a
           # placeholder in command position ({{PROJECT_INSTALL_CMD}}) is not
           # parseable shell, and stubbing it out would mean linting something
-          # nobody ever runs. /tmp/v-all contains every snippet, resolved.
+          # nobody ever runs. Together the v-*-all variants contain every
+          # snippet, resolved.
           #
           # SC1091: snippets are sourced from postCreate.sh, so their
           #         dependencies aren't resolvable in isolation.
           # SC2148: snippets have no shebang by design — they are sourced, and a
           #         shebang would wrongly suggest they can be executed directly.
           shellcheck -e SC1091,SC2148 \
-            $(find /tmp/v-all -name '*.sh' -o -name 'prepare-commit-msg') \
+            $(find /tmp/v-volume-all /tmp/v-bind-all -name '*.sh' -o -name 'prepare-commit-msg') \
             tests/smoke.sh
 
   # The expensive half: actually build the container and assert the claims the
@@ -54,14 +57,21 @@ jobs:
       matrix:
         include:
           - name: minimal
+            workspace: volume
             overlays: ''
             smoke: base
           - name: typical
-            overlays: 'git-ai-commit,persist-caches'
+            workspace: volume
+            overlays: 'git-ai-commit,persist-caches,project-files'
             smoke: base
           - name: firewalled
-            overlays: 'firewall,persist-caches'
+            workspace: volume
+            overlays: 'firewall,persist-caches,project-files'
             smoke: firewall
+          - name: bind
+            workspace: bind
+            overlays: 'git-ai-commit'
+            smoke: base
     steps:
       - uses: actions/checkout@v4
 
@@ -73,15 +83,20 @@ jobs:
         run: |
           node tests/build-variant.js \
             --out fixture \
+            --workspace "${{ matrix.workspace }}" \
             --overlays "${{ matrix.overlays }}"
-          # A real target is a git repo, and the .git/hooks mount assumes one.
-          git init -q fixture
+          # With a bind mount the fixture is the project itself: a git repo, which
+          # the .git/hooks mount assumes. With a volume it holds only the config,
+          # and the container clones a real repo.
+          if [ "${{ matrix.workspace }}" = bind ]; then git init -q fixture; fi
+          # Only in one variant: in the other, initializeCommand has to create files/.
+          if [ "${{ matrix.name }}" = typical ]; then mkdir fixture/files; echo X=1 > fixture/files/.env.ci; fi
           # No mkdir of the Claude config dir here, deliberately: creating it by
           # hand is what this workflow used to do, and it hid the bug. The
           # assembled devcontainer.json's initializeCommand has to create it,
           # and the build step below is what proves it (docs/gotchas.md #12).
-          cp tests/smoke.sh fixture/smoke.sh
-          chmod +x fixture/smoke.sh
+          cp tests/smoke.sh fixture/.devcontainer/smoke.sh
+          chmod +x fixture/.devcontainer/smoke.sh
           echo '--- assembled devcontainer.json ---'
           cat fixture/.devcontainer/devcontainer.json
 
@@ -102,7 +117,7 @@ jobs:
           push: never
           # Runs after the container is created AND started, so postStart
           # (i.e. the firewall) has already applied by the time this executes.
-          runCmd: ./smoke.sh ${{ matrix.smoke }}
+          runCmd: /opt/devcontainer/smoke.sh ${{ matrix.smoke }} ${{ matrix.workspace }}
 
       - name: initializeCommand created the config bind source
         run: |

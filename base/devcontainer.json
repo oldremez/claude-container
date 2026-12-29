@@ -49,15 +49,7 @@
   // than an executable, so this exact array cannot be exec'd. Replace it with
   // a cmd/PowerShell equivalent, e.g.
   // ["powershell","-NoProfile","-Command","New-Item -ItemType Directory -Force -Path '...'"].
-  //
-  // The second path is the source of the read-only .git/hooks mount below. A
-  // clone made with an empty git template has no hooks directory, and `--mount`
-  // refuses a missing source. In a git worktree `.git` is a FILE, so this mkdir
-  // fails and the container does not start; open the main checkout instead (git
-  // inside the container would be broken in a worktree anyway, since the real
-  // git dir is outside the mount). Not a git repo at all: remove this path and
-  // the mount together.
-  "initializeCommand": ["mkdir", "-p", "{{CLAUDE_CONFIG_HOST_DIR}}", "${localWorkspaceFolder}/.git/hooks"],
+  "initializeCommand": ["mkdir", "-p", "{{CLAUDE_CONFIG_HOST_DIR}}"],
 
   "mounts": [
     // Claude Code's entire config dir — OAuth credentials, conversation
@@ -89,24 +81,17 @@
     // credentials from $HOME/.claude — it will never see CLAUDE_CONFIG_DIR.
     "source={{CLAUDE_CONFIG_HOST_DIR}},target=/home/{{REMOTE_USER}}/.claude,type=bind,consistency=cached",
 
-    // Read-only, on top of the writable workspace: this directory holds code
-    // that runs on the HOST. initializeCommand (above) is executed there on
-    // every start, so an agent that can edit this file can run anything as you
-    // the next time you open the container (gotchas #29).
+    // This config directory itself, read-only, at a path that is the same whatever
+    // the workspace is (see ../workspaces/). Everything that runs from the config
+    // runs from here: postCreate.sh, overlay scripts, git hooks.
     //
-    // The cost: .devcontainer/ can only be changed from the host. Inside the
-    // container an edit fails with "Read-only file system", and so does a
-    // `git checkout` or `git pull` that touches these files.
-    "source=${localWorkspaceFolder}/.devcontainer,target=/workspaces/{{PROJECT_NAME}}/.devcontainer,type=bind,readonly",
-
-    // Same reasoning: git on the host executes whatever is in .git/hooks.
+    // Read-only because devcontainer.json is code that runs on the HOST: through
+    // initializeCommand on every start, and through mounts and runArgs on the next
+    // rebuild (gotchas #29). An agent that could edit it could leave the container.
     //
-    // This one is a speed bump, NOT a closed door. .git/config has to stay
-    // writable for branches and remotes to work, and it can redirect hooks
-    // elsewhere (core.hooksPath) or run a program on a plain `git status`
-    // (core.fsmonitor). Treat host-side git in this checkout as running
-    // agent-controlled code (gotchas #30).
-    "source=${localWorkspaceFolder}/.git/hooks,target=/workspaces/{{PROJECT_NAME}}/.git/hooks,type=bind,readonly"
+    // ${localWorkspaceFolder} is the folder you opened in VS Code, which must be
+    // the one that contains this .devcontainer/.
+    "source=${localWorkspaceFolder}/.devcontainer,target=/opt/devcontainer,type=bind,readonly"
   ],
 
   "containerEnv": {
@@ -148,8 +133,10 @@
   // postCreate.d/20-claude-trust.sh keys off this exact absolute path, and so
   // does every project-scoped entry in ~/.claude.json. If it drifts, the agent
   // silently drops project permissions and re-prompts for trust.
+  //
+  // What is mounted there (workspaceMount) comes from the fragment of the chosen
+  // workspace type, ../workspaces/volume or ../workspaces/bind.
   "workspaceFolder": "/workspaces/{{PROJECT_NAME}}",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/{{PROJECT_NAME}},type=bind,consistency=cached",
 
   "forwardPorts": [{{FORWARD_PORTS}}],
 
@@ -184,5 +171,5 @@
   // (gotchas #31). Do not "fix" a failing install by deleting this line.
   "securityOpt": ["no-new-privileges"],
 
-  "postCreateCommand": ".devcontainer/postCreate.sh"
+  "postCreateCommand": "/opt/devcontainer/postCreate.sh"
 }
