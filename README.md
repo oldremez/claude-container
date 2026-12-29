@@ -150,7 +150,7 @@ git clone --depth 1 https://github.com/oldremez/claude-container
 cd claude-container
 node tests/build-variant.js --out /tmp/demo --overlays firewall,git-ai-commit
 cat /tmp/demo/.devcontainer/devcontainer.json
-node --test tests/
+npm test
 ```
 
 Note that `build-variant.js` is the **CI harness**, not the setup path: it
