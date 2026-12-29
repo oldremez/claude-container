@@ -1,10 +1,31 @@
 # Gotchas — the catalogue this template exists to encode
 
-Every entry is a failure that has actually happened, its symptom (what you see,
-which is rarely the cause), and where the template handles it. Read this before
-changing anything in `base/`.
+Most entries are failures that have actually happened: the symptom (what you see,
+which is rarely the cause), the cause, and where the template handles it. A few
+are ways out of the container that nobody has been hit by yet; those say
+"Symptom: none visible". Read this before changing anything in `base/`.
 
-Ordered by how much time they cost when you don't know about them.
+Numbers are stable identifiers, referenced from code and other docs. They are not
+a ranking, and a new entry goes at the end.
+
+## Where the project's files live decides which of these apply
+
+There are two ways to give a container its workspace. Several entries below exist
+only because of the first one.
+
+| | **Bind mount** | **Volume** |
+| --- | --- | --- |
+| The project is | a folder on the host, shared with the container | cloned into a Docker volume; the host has no copy |
+| You open in VS Code | the project folder | a folder holding only the config |
+| Status | what `base/` assembles | on trial, assembled by hand; see `TODO.md` |
+| Host executes agent-written files (#29, #30) | possible, only partly prevented | no path for it: the host never sees them |
+| Host-built `node_modules` (#17), foreign ownership (#18), missing or root-owned source (#12) | apply | do not apply to the project; #12 still applies to the Claude config mount |
+| Unpushed work after losing the Docker VM's data (#33) | safe on the host | **gone** |
+| Host tools (Finder, another editor, host git) | work | do not see the project |
+
+Everything else applies to both. In particular neither one limits what the agent
+can send over the network, sign or push (#14, #18), and in both the config itself
+runs on the host when you open it (#34).
 
 ---
 
@@ -61,12 +82,20 @@ never see `CLAUDE_CONFIG_DIR`.
 **Symptom:** the config volume is gone — login, history, everything — after
 changing a Docker/colima VM setting.
 
-**Cause:** a named volume survives container rebuilds but lives on the Docker
-VM's disk image. `colima delete` (required for e.g. a `--vm-type` change), a
-Docker Desktop factory reset, or `docker volume prune` destroys it.
+**Cause:** a named volume survives container rebuilds but lives with the Docker
+VM's data. What destroys it:
 
-**Rule:** irreplaceable data → host bind (accept the slower I/O). Regenerable
-data → named volume (take the speed).
+- `docker volume prune -a`, if no container uses the volume at that moment.
+  Without `-a`, only anonymous volumes go (since API 1.42; older versions removed
+  named ones too).
+- `colima delete --data`. Plain `colima delete` is documented to keep container
+  data since v0.9.0; before that it did not. Not tested here.
+- A Docker Desktop factory reset.
+
+**Rule:** data that exists nowhere else → host bind (accept the slower I/O).
+Data with another copy → named volume (take the speed). A package cache has
+another copy in the registry. A project checkout has one on the forge, but only
+up to the last push (#33).
 
 **Where:** base uses a bind for `~/.claude`; `overlays/persist-caches` uses
 volumes for history and package caches. The asymmetry is deliberate.
@@ -191,8 +220,10 @@ like a broken image rather than a missing directory on your host.
 which is the only hook that runs on the host before creation (#13), so the
 config dir is never the missing source — on any host where that array can be
 exec'd, which excludes native Windows (see the caveat on the key itself).
-`base/postCreate.d/10-claude-config-dir.sh` still chowns, for a directory some
-earlier run left root-owned.
+`base/postCreate.d/10-claude-config-dir.sh` stops creation if the directory is
+unwritable, which is what an earlier root-owned one looks like. It cannot repair
+it: there is no sudo in the container (#26), so the `chown` is yours to run on the
+host.
 
 **Where it must NOT be applied:** `overlays/sibling-repos` deliberately does not
 `mkdir` its source. Creating an empty directory where a clone belongs
@@ -239,8 +270,8 @@ container no Docker access of either kind (#24), drops capabilities and setuid
 overlay.
 
 What remains open even then: the kernel is shared with the host (or with
-Docker's VM), project files you run on the host are agent-controlled (#30), and
-the devcontainer tooling forwards your git credentials (#18).
+Docker's VM), project files you run on the host are agent-controlled (#30) unless
+the workspace is a volume, and VS Code forwards your SSH agent (#18, #35).
 
 ---
 
@@ -272,7 +303,9 @@ simply never gets those tools, with no error.
 container.
 
 **Cause:** the workspace is bind-mounted, so a `node_modules/` built on the
-host's platform comes along with it.
+host's platform comes along with it. The reverse happens too: after the container
+installs, the same directory is broken for the host. With a volume workspace
+there is only ever one platform.
 
 **Where:** `base/postCreate.d/50-project-deps.sh` installs inside the container.
 For heavier stacks, consider a named volume over `node_modules/` as well.
@@ -467,11 +500,23 @@ that fails with "Device or resource busy".
 **What it costs:** `.devcontainer/` can only be changed from the host. In the
 container an edit fails with "Read-only file system", and so does a `git
 checkout`, `git pull` or `git stash` that touches those files. Do that operation
-on the host. A setup agent has to run on the host too.
+on the host. An agent that maintains configs works on a separate clone inside its
+own container and pushes the result; it does not need the host, or this mount.
 
-**What it does not cover:** the agent can commit a change to `.devcontainer/`
-without touching the working tree, or push one to a branch. Review diffs to this
-directory before you check them out and reopen the container.
+**What it does not cover:**
+
+- The agent can commit a change to `.devcontainer/` without touching the working
+  tree, or push one to a branch. Review diffs to this directory before you check
+  them out and reopen the container (#34).
+- A `.devcontainer.json` in the project root is a valid config location as well,
+  and the root is writable. The CLI prefers `.devcontainer/devcontainer.json` when
+  both exist (checked with 0.93.0), so it has no effect while that file is there.
+  It does take effect in a project whose config lives elsewhere, even if you mount
+  an empty read-only `.devcontainer/` over it. That is one reason not to pair an
+  external config with a bind-mounted project.
+
+**With a volume workspace** the opened folder contains only the config, and it is
+mounted read-only. The agent has no writable path to anything the host reads.
 
 ---
 
@@ -507,10 +552,14 @@ host.
 **What the hooks mount costs:** tools that install into `.git/hooks`
 (`pre-commit install`, lefthook) fail inside the container. Run them on the host.
 
-**What actually closes it:** do not run git on the host in that checkout. Commit
-in the container, and review and merge from a separate clone or on the forge. The
-same reasoning covers anything else you run on the host from the workspace:
-`package.json` scripts, a `Makefile`, `.vscode/tasks.json`.
+**What actually closes it:** a volume workspace. The host has no `.git` to run git
+in, hook managers can write their config freely, and nobody has to remember a
+rule. The price is #33.
+
+With a bind mount it takes discipline instead: no git on the host in that
+checkout. Commit in the container, and review and merge from a separate clone or
+on the forge. The same reasoning covers anything else you run on the host from
+the workspace: `package.json` scripts, a `Makefile`, `.vscode/tasks.json`.
 
 ---
 
@@ -539,6 +588,8 @@ and the `id` have to match. The workspace is not mounted during a build, so
 Ownership has the same constraint: a named volume mounted over a directory that
 is missing from the image comes up root-owned, and `chown` is no longer available
 to fix it. Create the directory in the image, as the remote user, under its home.
+Docker copies the ownership only into an **empty** volume, so correcting the image
+later does not repair a volume that already has content.
 
 **Where:** `overlays/browser-testing/features/browser-deps`,
 `overlays/persist-caches/features/cache-dirs`.
@@ -584,3 +635,87 @@ the key, `user.signingkey` has to mean something in the container (the public ke
 itself as `key::ssh-ed25519 …`, not a host path), and `gpg.ssh.program` must not
 point at a host binary. VS Code copies the allowed signers file as well.
 `.devcontainer/git-doctor.sh` checks all of it without requesting a signature.
+
+---
+
+## 33. In a volume workspace, unpushed work exists in one place
+
+**Symptom:** the project is empty, or freshly cloned, after some Docker
+housekeeping. Commits, branches and uncommitted changes that were never pushed are
+gone.
+
+**Cause:** the checkout lives in a named volume and nowhere else. A container
+rebuild keeps it, which makes it feel as durable as a folder. It is not: #4 lists
+what removes it. One command can take the work of every project at once.
+
+This inverts the rule in #4 on purpose. A checkout is only "data with another
+copy" up to the last push, and the volume is worth it because it closes #30.
+
+**What to do:** push work-in-progress branches, daily if need be. Check for
+unpushed work before any Docker cleanup:
+
+```bash
+git status --short; git stash list; git log --branches --not --remotes --oneline
+```
+
+**Also:** volume names are global to the Docker host. Two configs that use the
+same name share one checkout, silently. Include the owner, not just the project:
+`<owner>-<repo>-workspaces`.
+
+**Where:** not in `base/` yet. The trial config clones only if the volume has no
+checkout, and never fetches or resets one that is there.
+
+---
+
+## 34. A config written in a container still runs on the host
+
+**Symptom:** none visible. It is tempting to conclude that the agent which writes
+your dev container configs is contained, because it runs in one.
+
+**Cause:** its output is not. `devcontainer.json` is read on the host before any
+container exists. `initializeCommand` executes there, `mounts` decides which host
+directories are handed over, and `runArgs` can ask for `--privileged`. Whoever
+influences the file influences the host, and that includes the target repo: its
+README and agent instructions are input to the agent that surveys it.
+
+**What to do:**
+
+- Put a review between the agent and the host. The agent pushes; you read the diff,
+  then pull. `initializeCommand`, `mounts`, `runArgs`, `features` and
+  `securityOpt` are the lines that matter. A new `install.sh` runs as root, but in
+  the image build, not on the host.
+- Do not keep live configs in a checkout that the agent's container mounts
+  writable. An edit would reach the host with no step in between. This is why
+  external configs have a repo of their own.
+- When surveying someone else's repo, read it. Do not install its dependencies or
+  run its scripts in the container that writes your configs.
+
+**Where:** a working rule; nothing enforces it.
+
+---
+
+## 35. A closed or waiting SSH agent looks like something else
+
+**Symptom:** one of two, both seen from inside a container that worked an hour ago:
+
+- `Permission denied (publickey)`, sometimes after `signing failed … communication
+  with agent failed`. Reads like lost access to the repo.
+- `git push` or `git commit` hangs with no output. Reads like a network problem.
+
+**Cause:** the container has no keys. Every signature is made by the agent on the
+host, through a forwarded socket. In the first case that agent (1Password) is
+closed or locked. The socket still exists in the container, so checking for
+`SSH_AUTH_SOCK` proves nothing. In the second it is waiting for an approval that
+nobody has noticed, and git prints nothing while it waits.
+
+**What to do:** `ssh-add -l`. An error means the host's agent is down: open and
+unlock it. A list of keys means it is up, so look for the approval prompt on the
+host. Listing keys did not ask for approval with 1Password.
+
+For an agent working unattended: say that an approval is coming before you commit
+or push, use a timeout, and stop after a failed attempt. A retry loop trains the
+person to approve prompts without reading them, and that prompt is the only thing
+between the container and your GitHub account.
+
+**Where:** `.devcontainer/git-doctor.sh` distinguishes a missing, unreachable,
+empty and working agent.

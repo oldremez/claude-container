@@ -51,7 +51,10 @@ For a container that already exists and is misbehaving. Each row points at the
 | `git` says "detected dubious ownership" | uid mismatch on a bind-mounted repo; needs `safe.directory` | #18 |
 | `git commit` fails with "Author identity unknown" | something created `~/.gitconfig` before VS Code could copy the host's, or the container predates the host config. Rebuild; do not set an identity by hand | #32 |
 | Host git config changes do not show up in the container | the copy happens once per container; rebuild | #32 |
-| Commit fails while signing: `communication with agent failed`, `No private key found`, "Couldn't find key in agent" | the host's SSH agent (1Password) is closed or locked, or does not offer the signing key; run `.devcontainer/git-doctor.sh` | #32 |
+| Commit fails while signing: `communication with agent failed`, `No private key found`, "Couldn't find key in agent" | the host's SSH agent (1Password) is closed or locked, or does not offer the signing key; run `.devcontainer/git-doctor.sh` | #35 |
+| `git push` or `git commit` hangs with no output | an approval prompt is waiting on the host | #35 |
+| `Permission denied (publickey)` on a repo you have access to | the host's SSH agent is closed or locked; `ssh-add -l` tells | #35 |
+| Volume workspace is empty or freshly cloned | the volume was removed, or its name changed in the config | #33 |
 | Commits are unexpectedly unsigned | `commit.gpgsign` did not reach the container | #32 |
 | `git verify-commit`: allowed signers file missing | affects verification only, not signing | #32 |
 | AI commit messages work in the terminal, not the Commit button | `git.useEditorAsCommitInput` is off | #19 |

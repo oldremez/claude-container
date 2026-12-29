@@ -12,7 +12,7 @@ Deliberate asymmetry, and it's the interesting part of this overlay:
 | Mount type | **host bind** | **named volume** |
 | If it's lost | you're logged out, all conversation history gone, unrecoverable | one slow `npm ci` |
 | Lives on | the host filesystem | the Docker VM's disk image |
-| Survives `colima delete` / Docker factory reset | yes | **no** |
+| Survives `colima delete --data` / Docker factory reset | yes | **no** |
 | Speed | slower on macOS/Windows (virtiofs/gRPC-FUSE) | native |
 
 So: irreplaceable data goes on a host bind and eats the performance cost.
