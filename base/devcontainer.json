@@ -63,8 +63,10 @@
     //
     // Kept separate from the host's own ~/.claude on purpose: this container
     // has its own login, its own history and its own trust state. Convention:
-    // ~/.claude-containers/<org>/<repo> — hidden, and one root for every
-    // container's state so it doesn't sprawl across $HOME.
+    //   - volume workspace: claude-data/ next to this .devcontainer/, git-ignored, so
+    //     that everything about a project is in one folder
+    //   - bind workspace: ~/.claude-containers/<org>/<repo>, because there the folder
+    //     you open is the project, and a login token does not belong in it
     //
     // Deliberately NOT nested under ~/.claude: that directory is managed by
     // Claude Code itself (it runs a scheduled cleanup pass and keeps its own

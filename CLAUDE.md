@@ -8,7 +8,10 @@ instead — stop reading this file.
 
 A dev container template for agent-driven development, structured as a **base
 layer, one of two workspace types, and opt-in overlays**, assembled by an agent that
-follows `SETUP.md`. This repo's own container is where that agent runs.
+follows `SETUP.md`. This repo's own container is where that agent runs. Its
+`.devcontainer/` is an assembled config like any other, on a volume workspace: editing
+it here changes nothing until the edit is pushed, reviewed, pulled on the host and the
+container rebuilt.
 
 It ships no product code. Its output is a `.devcontainer/` in someone else's
 repo. That means the deliverable is **correctness plus explanation**: a
@@ -164,7 +167,7 @@ Commit and push only when asked. Commits must be signed, with the identity and
 signing settings inherited from the host. Signing asks the developer for approval
 on the host, so tell them before you commit.
 
-If the identity is missing or signing fails, run `.devcontainer/git-doctor.sh`,
+If the identity is missing or signing fails, run `/opt/devcontainer/git-doctor.sh`,
 report the result and leave the changes uncommitted. Do not pass `-c user.name` or
 `-c user.email`, set an identity, use `--no-gpg-sign`, or turn `commit.gpgsign`
 off. An absent `commit.gpgsign` is the same failure: it means the host's config

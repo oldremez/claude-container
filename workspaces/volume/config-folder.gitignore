@@ -1,0 +1,8 @@
+# Host directories the container can write to. Ignored here and not inside them,
+# because the container could change that. Git also never looks into an ignored
+# directory, so `git status` in this repo runs nothing from it (gotchas #36).
+
+# Claude Code's login token, transcripts and history. Never commit it.
+/claude-data/
+# The project's untracked files, secrets included (project-files overlay).
+/files/

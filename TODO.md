@@ -16,15 +16,16 @@ carries a later fix to the copies that already exist.
   runs on the host (gotchas #29).
 - Volume workspaces (gotchas #33) are the direction for all projects, own ones
   included, moved over one at a time as the trial holds up.
-- Repos we cannot commit to get theirs from a separate private repo. Separate,
-  because this checkout is shared with the host: a config kept here would take
-  effect on the host the moment an agent edits it, with no review.
+- Configs live in a separate private repo, for own projects too. With a volume the
+  host has no checkout of the project to open. Separate from this repo, because this
+  one is public and the folder names list what the developer works on.
 - Every assembled config has a `template.json` with the template commit, overlays
   and answers, so that an update does not have to guess what was customised.
 
 **Done:** volume workspaces. Tried on one external repo, then moved into the
 template as `workspaces/volume`, the default. `SETUP.md` describes setup, update and
-audit from this container.
+audit from this container. This repo's own container runs on a volume as well, and its
+`.devcontainer/` is that config.
 
 **Next:**
 
@@ -34,13 +35,7 @@ audit from this container.
    template's version.
 2. Set up one private repo, and record whether the clone works during creation
    (`workspaces/volume/README.md`, marked unverified).
-3. Move one own repo from `bind` to `volume`, then the rest. To confirm: own
-   repos then keep their config in the configs repo too, like external ones. The
-   earlier decision was to commit it in the project, but with a volume the host has no
-   checkout of the project to open.
-4. This repo's own `.devcontainer/` is still an older `bind` assembly, with
-   `.githooks/` in the project. Update it from the host, or move it to a volume as
-   well. In that case the workshop would stop sharing any project files with the host.
+3. Move the other own repos from `bind` to `volume`, one at a time.
 
 ## Decide what to do about git hooks everywhere
 
@@ -51,7 +46,8 @@ the overlay writes to a config file inside the container instead.
 
 **Still open:**
 
-- Repos set up earlier keep the old value, this one included. Unsetting it is not
+- Repos set up earlier keep the old value, including host clones of this one made
+  before it moved to a volume. Unsetting it is not
   enough while they carry the old `62-git-hooks.sh`, which writes it back on the
   next rebuild. Update the snippet first, then unset.
 - With the old value gone, commits made on the host get no drafted message.

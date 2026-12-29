@@ -8,9 +8,7 @@
   "conflicts": [],
   "workspaces": ["volume"],
   "files": [
-    { "from": "link-files.sh", "to": ".devcontainer/link-files.sh", "mode": "0755" },
-    { "from": "config-folder.gitignore", "to": ".gitignore", "mode": "0644" },
-    { "from": "config-folder.vscode-settings.json", "to": ".vscode/settings.json", "mode": "0644" }
+    { "from": "link-files.sh", "to": ".devcontainer/link-files.sh", "mode": "0755" }
   ],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/68-project-files.sh"],

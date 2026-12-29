@@ -24,8 +24,10 @@ You run in this template's container, not on the user's machine and not inside t
 target repo. What you write does reach the user's machine: `devcontainer.json` is
 executed by the host before any container exists (gotchas #34). Therefore:
 
-- **Work in clones of your own**, in a scratch directory outside this checkout. This
-  checkout is shared with the host.
+- **Work in clones of your own**, next to this checkout in `/workspaces/`, never
+  inside it. They survive a rebuild there, and `/tmp` does not. If `/workspaces` is not
+  a volume (`grep ' /workspaces ' /proc/self/mountinfo`), this checkout is shared with
+  the host, and an edit to a config in it takes effect there without a review.
 - **Deliver by pushing**, and only when the user asks. They review the diff, then
   pull and open it. Never ask them to open something they have not reviewed.
 - **Read the target repo; do not run it.** No dependency install, no scripts, no
@@ -58,8 +60,8 @@ host opens has had no review.
 
 ## Step 0 — get the target, then read the template
 
-Clone the target repo, and the configs repo if there is one, into a scratch
-directory. Paths below such as `base/…` and `workspaces/…` are in this template's
+Clone the target repo, and the configs repo if there is one, into `/workspaces/`.
+If a clone is already there, fetch and check it for unpushed work first. Paths below such as `base/…` and `workspaces/…` are in this template's
 checkout. Check that it is current, because the gotchas list is the part that
 changes.
 
@@ -104,7 +106,7 @@ the recommendation and the cost, not just the option.
 | 0 | Workspace type: `volume` or `bind`? | **`volume`** — see below |
 | 1 | Base image? | derived from Step 1; must already contain the language runtime **and** Node (the `claude-code` feature installs via npm and will fail on an image with neither) |
 | 2 | Container user name? | `node` for JS images, `vscode` for most others |
-| 3 | Host directory for the persisted Claude config? | `${localEnv:HOME}/.claude-containers/<org>/<repo>`, or `${localEnv:HOME}/.claude-containers/<repo>` when the repo has no git remote to take an org from |
+| 3 | Host directory for the persisted Claude config? | do not ask. `volume`: `${localWorkspaceFolder}/claude-data`. `bind`: `${localEnv:HOME}/.claude-containers/<org>/<repo>`, or without `<org>/` when the repo has no git remote |
 | 4 | Ports to forward? | from Step 1 |
 | 5 | Dependency install command? | from Step 1 |
 | 6 | Enable bypass-permissions (no per-tool approval prompts)? | **yes** — the container is the boundary. Say plainly that this lets the agent run any command inside the container without asking. |
@@ -133,7 +135,14 @@ it is actively managed — a scheduled cleanup pass, its own `backups/` — unde
 rules that are a versioned implementation detail. Container state does not go
 inside it.
 
-On question 3, check whether the user already has the pre-`.claude-containers`
+On question 3 with `volume`: `claude-data/` in the config folder holds a login token and
+transcripts. The workspace type ships the `.gitignore` for it; check that it is there. If
+the folder the user will open is a clone of the project, use the `bind` path instead
+(`workspaces/volume/README.md`). If an older config of this repo used
+`~/.claude-containers/…`, tell the user to move that directory **before** opening the new
+config. The command is in the same README. Otherwise the container starts logged out.
+
+With `bind`, check whether the user already has the pre-`.claude-containers`
 location and say so if they do:
 
 ```bash
@@ -314,8 +323,8 @@ you skipped.
 12. `.devcontainer` is mounted at `/opt/devcontainer`, ending in `,readonly`. With
     `bind`, so are `.devcontainer` and `.git/hooks` over the workspace. With
     `volume`, the only writable bind mounts are the Claude config and, **iff** the
-    `project-files` overlay was chosen, `/opt/project-files`. In that case
-    `git check-ignore files/x` in the config folder must succeed.
+    `project-files` overlay was chosen, `/opt/project-files`. For
+    both, `git check-ignore claude-data/x files/x` in the config folder must list them.
 13. Outside the firewall files, nothing in `.devcontainer/` calls `sudo`.
 14. Every `./features/<id>` in `features` exists, with a matching `id` and an
     executable `install.sh`.

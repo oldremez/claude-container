@@ -3,7 +3,9 @@
   "title": "Project cloned into a Docker volume",
   "files": [
     { "from": "features/workspace-volume/devcontainer-feature.json", "to": ".devcontainer/features/workspace-volume/devcontainer-feature.json", "mode": "0644" },
-    { "from": "features/workspace-volume/install.sh", "to": ".devcontainer/features/workspace-volume/install.sh", "mode": "0755" }
+    { "from": "features/workspace-volume/install.sh", "to": ".devcontainer/features/workspace-volume/install.sh", "mode": "0755" },
+    { "from": "config-folder.gitignore", "to": ".gitignore", "mode": "0644" },
+    { "from": "config-folder.vscode-settings.json", "to": ".vscode/settings.json", "mode": "0644" }
   ],
   "fragment": "devcontainer.fragment.json",
   "postCreate": ["postCreate.d/15-clone-repo.sh"],
@@ -13,6 +15,7 @@
   ],
   "manualSteps": [
     "Open the folder that contains the .devcontainer/, not a clone of the project.",
+    "claude-data/ next to the .devcontainer/ holds the login and history. `git clean -fdx`, or deleting the clone of the configs repo, deletes it.",
     "Push often: unpushed work exists only in the volume (gotchas #33)."
   ]
 }

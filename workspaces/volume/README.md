@@ -17,10 +17,46 @@ normally, because no host git reads what they write.
 It also works for a repo you cannot commit a config to, since the config is not in
 the project.
 
+## What is on the host
+
+```
+github.com/acme/jenga/     the folder you open
+  .devcontainer/           the config, in git, read-only in the container
+  claude-data/             Claude Code's login, transcripts and history; git-ignored
+  files/                   only with the project-files overlay; git-ignored
+```
+
+`claude-data/` is mounted at `~/.claude`. It is not named `.claude`, because Claude
+Code on the host would read that as project settings, and those can run commands.
+
+The container writes to `claude-data/`, so the rule for `files/` holds for it too: use
+no terminal and no git inside it on the host ([gotchas #36](../../docs/gotchas.md)).
+The shipped `.gitignore` and `.vscode/settings.json` cover the accidental cases.
+
+**If the folder you open is a clone of the project itself**, do not put `claude-data/`
+in it: a login token has no place there, and the project's own `.gitignore` and VS Code
+settings are not yours to replace. Use `~/.claude-containers/<org>/<repo>` for
+`{{CLAUDE_CONFIG_HOST_DIR}}`, as with `bind`, and leave those two files out.
+
+### Moving an existing container's data
+
+Close its window and stop the container. Then, in the folder with the `.devcontainer/`,
+before opening it with the new config:
+
+```bash
+test -e claude-data || mv ~/.claude-containers/acme/jenga claude-data
+```
+
+If the container was opened first, `claude-data/` exists and holds a fresh, logged-out
+state. The command then does nothing. Look at what is in it, move it aside, and repeat
+([gotchas #28](../../docs/gotchas.md)).
+
 ## What it costs
 
 - **Unpushed work exists in one place**, and Docker housekeeping can remove it
   ([gotchas #33](../../docs/gotchas.md)). This is the serious one.
+- **The login and history sit in a git-ignored folder.** `git clean -fdx`, or deleting
+  the clone of the configs repo, deletes them.
 - Host tools do not see the project: no Finder, no second editor, no native build.
 - The project's files are not in the host's backups.
 - A config per project has to live somewhere else, usually a private repo with one
