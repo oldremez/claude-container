@@ -49,7 +49,7 @@ Only files are linked, never directories. Symlinks in `files/` are ignored.
   - edit the files in the container, or on the host in an editor without git
     integration. The first version is safe to write with anything: no agent has
     been there yet;
-  - keep the shipped `.vscode/settings.json`. It turns git off in the VS Code window
+  - keep the `.vscode/settings.json` that the volume workspace ships. It turns git off in the VS Code window
     of the config folder. It does not cover a window opened on the whole configs repo.
 - Some tools refuse symlinks or copy the link instead of the file, for example a
   Docker build context.

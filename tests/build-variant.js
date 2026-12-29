@@ -43,6 +43,12 @@ const DEFAULT_PLACEHOLDERS = {
   '{{BROWSER_INSTALL_CMD}}': 'echo "browser install skipped in CI"',
 };
 
+// With a volume the opened folder holds only the config, so Claude's data can sit in
+// it. With bind that folder is the project, where a login token must not be.
+const WORKSPACE_PLACEHOLDERS = {
+  volume: { '{{CLAUDE_CONFIG_HOST_DIR}}': '${localWorkspaceFolder}/claude-data' },
+};
+
 const listDirs = (dir) => fs
   .readdirSync(dir, { withFileTypes: true })
   .filter((d) => d.isDirectory())
@@ -98,7 +104,7 @@ function copyFile(from, to, mode, placeholders) {
  * @returns {{outDir: string, conflicts: Array, unresolved: Array}}
  */
 function build({ workspace = DEFAULT_WORKSPACE, overlays = [], out, placeholders = {} }) {
-  const ph = { ...DEFAULT_PLACEHOLDERS, ...placeholders };
+  const ph = { ...DEFAULT_PLACEHOLDERS, ...WORKSPACE_PLACEHOLDERS[workspace], ...placeholders };
   const dcDir = path.join(out, '.devcontainer');
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(dcDir, { recursive: true });

@@ -328,6 +328,14 @@ test('volume workspace: no host directory is writable except the Claude config a
   assert.match(writableBinds[0], /\/\.claude,/);
 });
 
+test('bind workspace: the Claude login is not stored inside the project', () => {
+  const out = tmpdir();
+  build({ workspace: 'bind', out });
+  const mount = readCfg(out).mounts.find((m) => m.includes('/.claude,'));
+  assert.ok(!mount.includes('localWorkspaceFolder'), mount);
+  assert.ok(!fs.existsSync(path.join(out, '.gitignore')), 'must not replace files of the project');
+});
+
 test('bind workspace: host-executed directories are read-only over the workspace', () => {
   const cfg = readCfg(build({ workspace: 'bind', overlays: overlaysFor('bind'), out: tmpdir() }).outDir);
   for (const dir of ['.devcontainer', '.git/hooks']) {
@@ -443,15 +451,19 @@ test('project-files: links, relinks, and never overwrites', () => {
   assert.throws(() => fs.lstatSync(path.join(project, '.env.local')));
 });
 
-test('project-files: the configs repo ignores files/, even if the container says otherwise', () => {
+test('volume workspace: the configs repo ignores what the container writes, whatever it writes', () => {
   const out = tmpdir();
-  build({ overlays: ['project-files'], out });
+  build({ out });
   execFileSync('git', ['init', '-q', out]);
-  fs.mkdirSync(path.join(out, 'files'));
-  fs.writeFileSync(path.join(out, 'files/.gitignore'), '!*\n');
-  fs.writeFileSync(path.join(out, 'files/.env'), 'SECRET=1');
+  const source = readCfg(out).mounts.find((m) => m.includes('/.claude,'));
+  assert.ok(source.startsWith('source=${localWorkspaceFolder}/claude-data,'), source);
+  for (const [dir, secret] of [['files', '.env'], ['claude-data', '.credentials.json']]) {
+    fs.mkdirSync(path.join(out, dir));
+    fs.writeFileSync(path.join(out, dir, '.gitignore'), '!*\n');
+    fs.writeFileSync(path.join(out, dir, secret), 'SECRET=1');
+  }
   const seen = execFileSync('git', ['status', '--short', '--untracked-files=all'], { cwd: out }).toString();
-  assert.ok(seen.includes('.devcontainer/link-files.sh') && !seen.includes('files/.'), seen);
+  assert.ok(seen.includes('.devcontainer/postCreate.sh') && !/files\/\.|claude-data/.test(seen), seen);
   assert.equal(parseJsonc(fs.readFileSync(path.join(out, '.vscode/settings.json'), 'utf8'))['git.enabled'], false);
 });
 

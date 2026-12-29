@@ -41,9 +41,18 @@ not skimmed.
 | Unpushed work survives losing the Docker VM's data | **no** | yes |
 | Config lives in | a separate configs repo | the project |
 
+## Where Claude's login and history live
+
+With a volume workspace, in `claude-data/` next to the `.devcontainer/`, git-ignored.
+Containers set up before that keep them in `~/.claude-containers/<org>/<repo>`; how to
+move them is in [`workspaces/volume`](workspaces/volume/README.md). With `bind` they stay
+in the home directory, because the folder you open is the project.
+
+The containers never use the host's own `~/.claude`, and need no Claude Code on the host.
+
 ## Migrating from `~/claude-configs`
 
-The persisted per-container Claude config now lives under
+For `bind` workspaces, the persisted per-container Claude config lives under
 `~/.claude-containers/<org>/<repo>`; it used to be `~/claude-configs/<org>/<repo>`.
 Hidden, one root instead of a document-looking folder at the top of `$HOME` —
 and not under `~/.claude`, which Claude Code manages itself.

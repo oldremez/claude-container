@@ -105,8 +105,10 @@ jobs:
           # Establishes the precondition the next two steps depend on: if the
           # directory were already there, the build would pass whether or not
           # initializeCommand does anything.
-          if [ -e "$HOME/.claude-containers/ci/sample" ]; then
-            echo "precondition failed: $HOME/.claude-containers/ci/sample already exists" >&2
+          if [ "${{ matrix.workspace }}" = bind ]; then dir="$HOME/.claude-containers/ci/sample"; else dir=fixture/claude-data; fi
+          echo "CLAUDE_DATA=$dir" >> "$GITHUB_ENV"
+          if [ -e "$dir" ]; then
+            echo "precondition failed: $dir already exists" >&2
             exit 1
           fi
 
@@ -125,5 +127,8 @@ jobs:
           # refuses a missing bind source, so a broken initializeCommand fails
           # the previous step outright. This turns "the container started" into
           # a named assertion about the path (docs/gotchas.md #12).
-          test -d "$HOME/.claude-containers/ci/sample" \
+          test -d "$CLAUDE_DATA" \
             || { echo "initializeCommand did not create the config dir" >&2; exit 1; }
+          # The mount really is this directory: postCreate wrote the trust state there.
+          test -f "$CLAUDE_DATA/.claude.json" \
+            || { echo "$CLAUDE_DATA is not what the container used" >&2; exit 1; }

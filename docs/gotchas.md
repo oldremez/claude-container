@@ -479,8 +479,9 @@ template creates `~/.claude-containers`, because `initializeCommand` runs
 its entries up individually. Where a destination already exists, look at both
 before choosing: each may hold its own live login and history.
 
-**Where:** not handled automatically. The migration notes in `README.md` and
-`SETUP.md` state the precondition; nothing checks it for you.
+**Where:** the migration notes in `README.md` and `SETUP.md` state the precondition;
+nothing checks it for you. The command for `claude-data/`, in `workspaces/volume`,
+tests for the target first.
 
 ---
 
@@ -748,7 +749,11 @@ status` in the *enclosing* repo runs nothing as long as the directory is ignored
 the directory itself it runs the command. You do not have to type it: shell prompts
 do, and VS Code by default looks for repositories in subfolders and around open files.
 
-**Where:** `overlays/project-files` mounts `files/` and links from it. It ignores the
-directory in a `.gitignore` the container cannot write to, and turns VS Code's git off
-for the config folder's window. The rest is a rule for the person: do not work inside
-`files/` on the host.
+The same holds for `claude-data/`, Claude Code's own directory, which the container has
+to write to. Only its place changed: under `~/.claude-containers` it was equally
+writable, but not below a folder you open in VS Code.
+
+**Where:** `workspaces/volume` ignores both directories in a `.gitignore` the container
+cannot write to, and turns VS Code's git off for the config folder's window.
+`overlays/project-files` mounts `files/` and links from it. The rest is a rule for the
+person: do not work inside `files/` or `claude-data/` on the host.

@@ -86,7 +86,7 @@ Resolved during setup; `tests/structure.test.js` fails on any that survive.
 | `{{PROJECT_NAME}}` | `jenga` |
 | `{{BASE_IMAGE}}` | `mcr.microsoft.com/devcontainers/javascript-node:24-bookworm` |
 | `{{REMOTE_USER}}` | `node`, `vscode` |
-| `{{CLAUDE_CONFIG_HOST_DIR}}` | `${localEnv:HOME}/.claude-containers/acme/jenga` |
+| `{{CLAUDE_CONFIG_HOST_DIR}}` | `volume`: `${localWorkspaceFolder}/claude-data`. `bind`: `${localEnv:HOME}/.claude-containers/acme/jenga`, because the opened folder is the project |
 | `{{VOLUME_PREFIX}}` | `acme-jenga`: owner and repo, lowercase. Prefix of every named volume; must be unique on the machine |
 | `{{FORWARD_PORTS}}` | `3000, 5432` (or empty) |
 | `{{PROJECT_INSTALL_CMD}}` | `npm ci` |
