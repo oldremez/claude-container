@@ -7,13 +7,14 @@ merged on top. Base alone is a complete config.
 base/
   devcontainer.json           JSONC — keep the comments, they are the rationale
   postCreate.sh               runs postCreate.d/*.sh in sorted order; overlays add files, never patch this
+  clone.sh                    run by hand if the clone failed during creation; finishes the setup
   git-doctor.sh               run by hand: identity, signing and SSH agent, no approval prompt
   postCreate.d/
     10-claude-config-dir.sh   fail early if the bind-mounted ~/.claude is unwritable
-    15-clone-repo.sh          clone the project into the volume, the first time only
     20-claude-trust.sh        pre-accept the workspace trust dialog
     30-claude-bypass-alias.sh CLI alias for --dangerously-skip-permissions (skipped as root)
     40-git.sh                 safe.directory, without touching ~/.gitconfig
+    45-clone-repo.sh          clone the project into the volume, the first time only
     50-project-deps.sh        the project's own install command
   features/workspace-volume/  makes the volume writable for the remote user, at build time
   config-folder.gitignore             becomes .gitignore next to .devcontainer/
@@ -104,14 +105,21 @@ A public repo is cloned over HTTPS, so creating the container needs no
 credentials and causes no approval prompt. Pushes go over SSH and do.
 
 A private repo needs an SSH `{{CLONE_URL}}`, and the host's agent has to approve during
-creation. VS Code offers the forwarded agent to `postCreateCommand` (seen on macOS with
-Colima and 1Password). What goes wrong is the timing: the request comes at the end of a
-long image build, nobody is looking, and after about a minute the clone fails with
-`signing failed … communication with agent failed`. That happened on the first try.
+creation. That can fail: the approval request may not appear at that moment, and after
+about a minute the clone ends with `signing failed … communication with agent failed`
+(gotchas #35). The container then opens anyway, with an empty project folder and a
+message with one command:
 
-Nothing has to be rebuilt then. Unlock the agent and run the command from the log in the
-container's terminal; it clones and completes the remaining steps. Later rebuilds find
-the checkout in the volume and ask for nothing.
+```bash
+/opt/devcontainer/clone.sh
+```
+
+It clones the project and completes the steps that depend on it. The message returns each
+time VS Code connects, until that is done. Later rebuilds find the checkout in the volume
+and ask for nothing.
+
+With the `firewall` overlay, dependencies installed this way go through the firewall,
+which is active by then.
 
 ### The project's own `.devcontainer/`
 

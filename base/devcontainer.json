@@ -185,5 +185,14 @@
   // (gotchas #31). Do not "fix" a failing install by deleting this line.
   "securityOpt": ["no-new-privileges"],
 
-  "postCreateCommand": "/opt/devcontainer/postCreate.sh"
+  "postCreateCommand": "/opt/devcontainer/postCreate.sh",
+
+  // Every time VS Code connects. Says nothing once the project is cloned. Cloning a
+  // private project during creation can fail, because the SSH agent's approval request may
+  // not appear then (gotchas #35). In that case this shows the one command to run.
+  //
+  // An object, so that an overlay's command is added and does not replace it.
+  "postAttachCommand": {
+    "clone": "/opt/devcontainer/clone.sh --remind"
+  }
 }

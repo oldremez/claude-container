@@ -238,7 +238,7 @@ project behaviour far from its cause. It should fail, loudly, saying what is mis
 | `updateContentCommand` | on create and on prebuild content updates | dependency install in prebuild setups |
 | `postCreateCommand` | once after create | installs, one-time config |
 | `postStartCommand` | **every** start | anything in the network namespace or process state — the firewall |
-| `postAttachCommand` | every time VS Code connects, also to a container that was never stopped | anything that should follow a window reload — the `project-files` links |
+| `postAttachCommand` | every time VS Code connects, also to a container that was never stopped | anything that should follow a window reload — the `project-files` links, the reminder that the project is not cloned yet |
 
 Putting a start-scoped thing in `postCreate` produces the nastiest class of bug
 in this list, because it works right up until the first restart.
@@ -634,7 +634,7 @@ git status --short; git stash list; git log --branches --not --remotes --oneline
 same name share one checkout, silently. Include the owner, not just the project:
 `<owner>-<repo>-workspaces`.
 
-**Where:** `base/postCreate.d/15-clone-repo.sh` clones only into an empty
+**Where:** `base/postCreate.d/45-clone-repo.sh` clones only into an empty
 directory, and never fetches or resets a checkout that is there. Nothing backs the
 volume up for you.
 
@@ -685,13 +685,22 @@ nobody has noticed, and git prints nothing while it waits.
 unlock it. A list of keys means it is up, so look for the approval prompt on the
 host. Listing keys did not ask for approval with 1Password.
 
+**During creation the request may never appear.** A private clone in `postCreateCommand`
+hung and failed with `communication with agent failed` on several projects, once with the
+person watching the screen. The same clone from a terminal in the same container worked
+each time (macOS, Colima, VS Code, 1Password). Why is unverified; 1Password's documentation
+does not mention it, and its log on the host at that moment would settle it. So the
+template tries during creation, and when that fails it opens the container and shows the
+command for the terminal.
+
 For an agent working unattended: say that an approval is coming before you commit
 or push, use a timeout, and stop after a failed attempt. A retry loop trains the
 person to approve prompts without reading them, and that prompt is the only thing
 between the container and your GitHub account.
 
 **Where:** `/opt/devcontainer/git-doctor.sh` distinguishes a missing, unreachable,
-empty and working agent.
+empty and working agent. `base/postCreate.d/45-clone-repo.sh` does not fail
+the container over it, and `base/clone.sh` finishes from a terminal.
 
 ---
 
