@@ -71,7 +71,9 @@ version of this section.
    (gotchas #31).
 10. `.devcontainer` and `.git/hooks` are mounted read-only in every variant
     (gotchas #29, #30).
-11. No secrets anywhere.
+11. No shipped script creates `~/.gitconfig` or writes `.git/config`. Template git
+    settings go to `~/.config/git/config` (gotchas #30, #32).
+12. No secrets anywhere, and no developer's identity or public keys either.
 
 ## Adding an overlay
 
@@ -144,6 +146,18 @@ node tests/build-variant.js --out /tmp/v-all \
 shellcheck -e SC1091,SC2148 \
   $(find /tmp/v-all -name '*.sh' -o -name 'prepare-commit-msg') tests/smoke.sh
 ```
+
+## Committing to this repo
+
+Commit and push only when asked. Commits must be signed, with the identity and
+signing settings inherited from the host. Signing asks the developer for approval
+on the host, so tell them before you commit.
+
+If the identity is missing or signing fails, run `.devcontainer/git-doctor.sh`,
+report the result and leave the changes uncommitted. Do not pass `-c user.name` or
+`-c user.email`, set an identity, use `--no-gpg-sign`, or turn `commit.gpgsign`
+off. An absent `commit.gpgsign` is the same failure: it means the host's config
+did not arrive, not that signing is optional.
 
 ## Things deliberately NOT here
 

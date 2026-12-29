@@ -18,7 +18,7 @@ at a time.
 **State.** `overlays/git-ai-commit` used to write `core.hooksPath=.githooks` into
 the repo's `.git/config`. That file is shared with the host, so git on the host
 runs `.githooks/`, which the agent can write to (gotchas #30). Since `eca4023`
-the overlay writes to the container's global config instead.
+the overlay writes to a config file inside the container instead.
 
 **Still open:**
 
@@ -43,17 +43,6 @@ To fix one, after updating its `.devcontainer/postCreate.d/62-git-hooks.sh`:
 ```bash
 git config --local --unset core.hooksPath
 ```
-
-## Git identity is missing in the container
-
-**Symptom:** `git commit` fails with "Author identity unknown" in this repo's own
-container, before and after a rebuild. `~/.gitconfig` exists there, without
-`user.name` or `user.email`.
-
-**Suspected cause, unverified:** VS Code copies the host's `~/.gitconfig` only if
-the container has none, and `40-git.sh` creates one first by adding
-`safe.directory`. To settle it: rebuild once without that line and see whether
-the identity appears.
 
 ## Deferred: network control and credentials
 

@@ -52,6 +52,18 @@ else
   fail "workspace trust not pre-accepted — project settings will be ignored"
 fi
 
+# --- git config (gotchas #32) -----------------------------------------------
+if [ -e "$HOME/.gitconfig" ] && ! git config --file "$HOME/.gitconfig" user.email >/dev/null 2>&1; then
+  fail "$HOME/.gitconfig exists without an identity — it blocks VS Code from copying the host's"
+else
+  ok "nothing in the setup created a ~/.gitconfig of its own"
+fi
+if git config --file "${XDG_CONFIG_HOME:-$HOME/.config}/git/config" --get-all safe.directory >/dev/null 2>&1; then
+  ok "safe.directory is set in ~/.config/git/config"
+else
+  fail "safe.directory is missing from ~/.config/git/config"
+fi
+
 # --- bypass permissions -----------------------------------------------------
 if [ "$(id -u)" -eq 0 ]; then
   # claude refuses --dangerously-skip-permissions at uid 0 (gotchas #1).

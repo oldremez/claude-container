@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const { parseJsonc, findPlaceholders } = require('./merge');
 const { build, listOverlays, readOverlay, DEFAULT_PLACEHOLDERS } = require('./build-variant');
@@ -276,12 +276,71 @@ test('host-executed directories are mounted read-only over the workspace', () =>
   }
 });
 
-test('no snippet writes repo-level git config, which the host shares', () => {
+test('no shipped script writes ~/.gitconfig or the repo config', () => {
+  // ~/.gitconfig: creating it stops VS Code from copying the host's identity
+  // and signing settings (gotchas #32). .git/config: shared with the host, which
+  // then runs agent-writable hooks (gotchas #30). Only --file is acceptable.
   const out = tmpdir();
   build({ overlays: OVERLAYS, out });
-  const src = fs.readFileSync(path.join(out, '.devcontainer/postCreate.d/62-git-hooks.sh'), 'utf8');
-  assert.match(src, /git config --global core\.hooksPath/);
-  assert.doesNotMatch(src, /^\s*git config core\.hooksPath/m);
+  const scripts = walk(path.join(out, '.devcontainer')).filter((p) => p.endsWith('.sh'));
+  const reads = /--(get|get-all|get-regexp|list|show-origin|type=\w+)\b/;
+  let writes = 0;
+  for (const f of scripts) {
+    for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+      if (/^\s*(#|echo )/.test(line) || !/(^|[;&|(]|\bif|\bthen|!)\s*git (-C \S+ )?config\b/.test(line) || reads.test(line)) continue;
+      if (/git config --local core\.hooksPath 2>/.test(line)) continue; // a read
+      assert.match(line, /git config --file "\$GIT_TEMPLATE_CONFIG"/, `${path.basename(f)}: ${line.trim()}`);
+      writes++;
+    }
+  }
+  assert.equal(writes, 2, 'expected the safe.directory and core.hooksPath writes');
+});
+
+test('git setup leaves ~/.gitconfig absent, and an inherited one wins', () => {
+  // Runs the assembled snippets for real, in a throwaway HOME.
+  const out = tmpdir();
+  const home = tmpdir();
+  build({ overlays: ['git-ai-commit'], out });
+  const env = { PATH: process.env.PATH, HOME: home, WORKSPACE_FOLDER: out, GIT_CONFIG_NOSYSTEM: '1' };
+  const sh = (cmd) => execFileSync('bash', ['-c', cmd], { env, cwd: out }).toString().trim();
+  sh('git init -q . && set -euo pipefail && for s in 40-git 62-git-hooks; do source .devcontainer/postCreate.d/$s.sh; done');
+  assert.ok(!fs.existsSync(path.join(home, '.gitconfig')), 'this is what blocks the VS Code copy');
+  assert.equal(sh('git config --global --get-all safe.directory'), out);
+  assert.equal(sh('git config core.hooksPath'), '.githooks');
+
+  fs.writeFileSync(path.join(home, '.gitconfig'), '[user]\n\tname = Dev\n\temail = dev@example.invalid\n[core]\n\thooksPath = mine\n');
+  assert.equal(sh('git config user.email'), 'dev@example.invalid');
+  assert.equal(sh('git config core.hooksPath'), 'mine', 'the developer own setting must win');
+});
+
+test('git-doctor reports a missing identity, a missing signing key, and a healthy setup', () => {
+  // A stub ssh-add stands in for the agent: no real agent is contacted.
+  const home = tmpdir();
+  const bin = tmpdir();
+  const key = 'ssh-ed25519 AAAATESTKEY';
+  fs.writeFileSync(path.join(bin, 'ssh-add'), `#!/bin/sh\n[ "$1" = -L ] || exit 9\necho "${key} some comment"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'ssh-keygen'), '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+  const doctor = (gitconfig) => {
+    if (gitconfig) fs.writeFileSync(path.join(home, '.gitconfig'), gitconfig);
+    const r = spawnSync('bash', [path.join(ROOT, 'base/git-doctor.sh')], {
+      cwd: home,
+      env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, SSH_AUTH_SOCK: '/stub', GIT_CONFIG_NOSYSTEM: '1' },
+    });
+    return { status: r.status, out: r.stdout.toString() };
+  };
+  const cfg = (k) => `[user]\n\tname = Dev\n\temail = dev@example.invalid\n\tsigningkey = key::${k}\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n`;
+
+  const missing = doctor();
+  assert.equal(missing.status, 1);
+  assert.match(missing.out, /FAIL {2}user\.email is not set/);
+
+  const wrongKey = doctor(cfg('ssh-ed25519 AAAAOTHER'));
+  assert.equal(wrongKey.status, 1);
+  assert.match(wrongKey.out, /does not offer the signing key/);
+
+  const good = doctor(cfg(key));
+  assert.equal(good.status, 0, good.out);
+  assert.match(good.out, /agent offers the signing key/);
 });
 
 test('local features referenced by a variant are shipped with it', () => {

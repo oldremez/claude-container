@@ -177,6 +177,7 @@ Left side is the template clone from Step 0; right side is the target repo.
 ```
 base/devcontainer.json      → .devcontainer/devcontainer.json
 base/postCreate.sh          → .devcontainer/postCreate.sh          (chmod +x)
+base/git-doctor.sh          → .devcontainer/git-doctor.sh          (chmod +x)
 base/postCreate.d/*.sh      → .devcontainer/postCreate.d/*.sh
 ```
 
@@ -258,6 +259,10 @@ you skipped.
 14. Every `./features/<id>` in `features` exists, with a matching `id` and an
     executable `install.sh`.
 
+15. No script in `.devcontainer/` runs `git config --global` or sets `user.*`
+    (gotchas #32). If the repo's existing setup does, move the write to
+    `~/.config/git/config` and tell the user.
+
 ## Step 5 — report
 
 Output, in this order:
@@ -280,6 +285,9 @@ Output, in this order:
    - `claude auth login` (interactive — it cannot be scripted, and nothing in
      the container works without it);
    - watch the create log for `==> postCreate: done`;
+   - run `.devcontainer/git-doctor.sh`, which checks that the git identity and
+     signing setup arrived from the host. If they did not, the fix is on the host
+     or a rebuild, never an identity typed into the container;
    - if the firewall is on, confirm `init-firewall: done` appears at start;
    - commit the generated `.devcontainer/devcontainer-lock.json` once the first
      build succeeds, so feature versions are pinned for future rebuilds
@@ -288,7 +296,14 @@ Output, in this order:
    does not work in the container, and `.devcontainer/` is read-only there, so
    later changes to it are made on the host. Add that git run on the host in this
    checkout still trusts files the agent can write (gotchas #30).
-6. **What you did NOT do**, and why.
+6. **An offer, if the user signs commits:** to add this rule to the project's
+   agent instructions (`CLAUDE.md` / `AGENTS.md`). Agents route around a failing
+   commit unless told not to.
+
+   > Commit with the inherited git identity and signing settings. Never set or
+   > pass an identity, and never use `--no-gpg-sign` or turn `commit.gpgsign` off.
+   > If a commit cannot be signed, report it and leave the changes uncommitted.
+7. **What you did NOT do**, and why.
 
 ## If the repo already has a `.devcontainer/`
 

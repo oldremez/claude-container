@@ -87,7 +87,9 @@ function build({ overlays = [], out, placeholders = {} }) {
 
   // --- base ---------------------------------------------------------------
   let config = readConfig(path.join(ROOT, 'base/devcontainer.json'), ph);
-  copyFile(path.join(ROOT, 'base/postCreate.sh'), path.join(dcDir, 'postCreate.sh'), '755', ph);
+  for (const f of ['postCreate.sh', 'git-doctor.sh']) {
+    copyFile(path.join(ROOT, 'base', f), path.join(dcDir, f), '755', ph);
+  }
   for (const f of fs.readdirSync(path.join(ROOT, 'base/postCreate.d')).sort()) {
     copyFile(path.join(ROOT, 'base/postCreate.d', f), path.join(dcDir, 'postCreate.d', f), '644', ph);
   }

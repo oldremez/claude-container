@@ -7,11 +7,12 @@ placeholders, then merge in whichever overlays the user chose.
 base/
   devcontainer.json           JSONC — keep the comments, they are the rationale
   postCreate.sh               runs postCreate.d/*.sh in sorted order; overlays add files, never patch this
+  git-doctor.sh               run by hand: identity, signing and SSH agent, no approval prompt
   postCreate.d/
     10-claude-config-dir.sh   fail early if the bind-mounted ~/.claude is unwritable
     20-claude-trust.sh        pre-accept the workspace trust dialog
     30-claude-bypass-alias.sh CLI alias for --dangerously-skip-permissions (skipped as root)
-    40-git.sh                 safe.directory + a warning if git identity is unset
+    40-git.sh                 safe.directory, without touching ~/.gitconfig
     50-project-deps.sh        the project's own install command
 ```
 
@@ -31,6 +32,23 @@ base/
 | Read-only `.devcontainer/` | It contains `initializeCommand`, which runs on the host. Costs you editing it from inside (gotchas #29). |
 | Read-only `.git/hooks` | Host git executes it. Partial: `.git/config` stays writable and can redirect hooks (gotchas #30). |
 | `--init` | Agents spawn many short-lived children; without an init they pile up as zombies. |
+
+## Git identity and signing
+
+Inherited, never configured here. VS Code copies the host's `~/.gitconfig` and
+forwards the host's SSH agent; the template's only job is not to get in the way
+(gotchas #32). Snippets must not run `git config --global`.
+
+Recommended host-side VS Code User settings, all optional:
+
+| Setting | Why |
+| --- | --- |
+| `dev.containers.copyGitConfig: true` | the copy itself |
+| `dev.containers.gitCredentialHelperConfigLocation: "none"` | do not hand the host's HTTPS git credentials to the container |
+| `dev.containers.githubCLILoginWithToken: false` | do not hand over the GitHub CLI token |
+
+They only work in the host's User settings, because the extension reads them
+there. The template cannot set them for you.
 
 ## Numbering convention for `postCreate.d/`
 

@@ -38,15 +38,20 @@ doesn't describe a change it never saw.
 
 ## Only in the container
 
-`core.hooksPath` is set in the container's global git config, not in
+`core.hooksPath` is set in the container's `~/.config/git/config`, not in
 `.git/config`. The repo's config is shared with the host, and setting it there
 made host git execute `.githooks/`, which the agent can write to
 ([gotchas #30](../../docs/gotchas.md)). So commits made on the host are not
 drafted. In a checkout set up with an earlier version, remove the old value:
 `git config --local --unset core.hooksPath`.
 
-If the repo already sets its own `core.hooksPath` (husky does), that value wins
-and this hook does not run.
+If the repo already sets its own `core.hooksPath` (husky does), or your host's
+`~/.gitconfig` does, that value wins and this hook does not run.
+
+## Signing
+
+The hook only drafts text. Signing happens after it, by git itself, with your own
+settings. If signing fails the commit fails, which is correct.
 
 ## Portability note
 

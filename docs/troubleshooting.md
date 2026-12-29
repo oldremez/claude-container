@@ -49,9 +49,13 @@ For a container that already exists and is misbehaving. Each row points at the
 | Create log: config dir "is not writable" | a root-owned bind source; `chown` it on the host | #12 |
 | Shell history or package cache not persisting | the volume is root-owned; remove it on the host and rebuild | #31 |
 | `git` says "detected dubious ownership" | uid mismatch on a bind-mounted repo; needs `safe.directory` | #18 |
-| `git commit` fails with an identity error | `user.name`/`user.email` not present in this container | #18 |
+| `git commit` fails with "Author identity unknown" | something created `~/.gitconfig` before VS Code could copy the host's, or the container predates the host config. Rebuild; do not set an identity by hand | #32 |
+| Host git config changes do not show up in the container | the copy happens once per container; rebuild | #32 |
+| Commit fails while signing: `communication with agent failed`, `No private key found`, "Couldn't find key in agent" | the host's SSH agent (1Password) is closed or locked, or does not offer the signing key; run `.devcontainer/git-doctor.sh` | #32 |
+| Commits are unexpectedly unsigned | `commit.gpgsign` did not reach the container | #32 |
+| `git verify-commit`: allowed signers file missing | affects verification only, not signing | #32 |
 | AI commit messages work in the terminal, not the Commit button | `git.useEditorAsCommitInput` is off | #19 |
-| Commit hook never fires | the container's global `core.hooksPath` is not set, or a repo-level value overrides it, or `claude` isn't authenticated | git-ai-commit README |
+| Commit hook never fires | `core.hooksPath` is overridden by the repo's config or by your own `~/.gitconfig`, or `claude` isn't authenticated | git-ai-commit README |
 
 ## Tools and tests
 
@@ -75,7 +79,8 @@ ls -la "$HOME/.claude"              # exists, writable, not root-owned?
 grep -c . "$HOME/.claude/.claude.json"   # config file inside the mount?
 alias claude                        # bypass alias installed?
 curl -sSm5 https://example.com      # must fail if the firewall is live
-git config --show-origin core.hooksPath   # hooks wired? and from ~/.gitconfig, not .git/config?
+git config --show-origin core.hooksPath   # hooks wired? and not from .git/config?
+.devcontainer/git-doctor.sh         # identity, signing, SSH agent
 grep -E 'CapBnd|NoNewPrivs' /proc/self/status   # all zeros and 1, except with the firewall
 ```
 

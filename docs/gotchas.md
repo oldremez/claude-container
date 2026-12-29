@@ -284,15 +284,19 @@ For heavier stacks, consider a named volume over `node_modules/` as well.
 - **`safe.directory`** — a uid mismatch on a bind-mounted repo makes git refuse
   to operate ("detected dubious ownership"), and every git call an agent makes
   fails with a message that reads like a bug in the code.
-- **Identity** — `user.name`/`user.email` are usually copied from the host by
-  the devcontainer CLI, but not in Codespaces/CI/fresh-volume-home setups. A
-  commit then fails outright.
-- **Credentials** — the devcontainer CLI forwards git credentials and the SSH
-  agent for push/pull. `GITHUB_TOKEN` is only needed for *API* access (`gh`,
+- **Identity** — the VS Code extension copies the host's `~/.gitconfig` into the
+  container, unless something created one there first (#32). The standalone
+  `devcontainer` CLI has no such step, so in CI there is no identity and a commit
+  fails outright.
+- **Credentials** — the VS Code extension forwards the SSH agent, and by default
+  also installs a helper that hands over the host's HTTPS git credentials. The
+  agent in the container can use both. To keep the SSH agent only, set
+  `"dev.containers.gitCredentialHelperConfigLocation": "none"` in the host's User
+  settings. `GITHUB_TOKEN` is only needed for *API* access (`gh`,
   rate limits), not for git itself.
 
-**Where:** `base/postCreate.d/40-git.sh` sets `safe.directory` and warns on a
-missing identity.
+**Where:** `base/postCreate.d/40-git.sh` sets `safe.directory`.
+`.devcontainer/git-doctor.sh` reports on identity, signing and the agent.
 
 ---
 
@@ -496,7 +500,7 @@ would also stop the agent from committing.
 
 `overlays/git-ai-commit` used to write `core.hooksPath=.githooks` into
 `.git/config`, which made host git execute an agent-writable directory. It now
-writes to the container's global config. A checkout set up before that change
+writes to `~/.config/git/config` in the container (#32). A checkout set up before that change
 still has the old value: run `git config --local --unset core.hooksPath` on the
 host.
 
@@ -538,3 +542,45 @@ to fix it. Create the directory in the image, as the remote user, under its home
 
 **Where:** `overlays/browser-testing/features/browser-deps`,
 `overlays/persist-caches/features/cache-dirs`.
+
+---
+
+## 32. `git config --global` in `postCreate` costs you the host's git identity
+
+**Symptom:** `git commit` fails with "Author identity unknown" in a freshly built
+container, although the host is configured and
+`dev.containers.copyGitConfig` is on. Rebuilding does not help. If you sign
+commits, that configuration is missing too, so once someone "fixes" the identity
+by hand, commits go out unsigned.
+
+**Cause:** the VS Code extension copies the host's `~/.gitconfig` after
+`postCreateCommand`, and skips the copy if the file already exists
+([vscode-remote-release#11023](https://github.com/microsoft/vscode-remote-release/issues/11023),
+open; the container log says `/home/node/.gitconfig exists`). Any
+`git config --global` during creation creates that file. This template did it
+itself, to set `safe.directory`, and then again for `core.hooksPath`.
+
+**Where:** snippets write to `~/.config/git/config` with `--file`. Git reads it
+as a second user-level file, it does not block the copy, and `~/.gitconfig` wins
+where both set a key. A test fails on any other form.
+
+Moving the writes to `postStartCommand` also avoids the skip, but it edits the
+developer's inherited file instead of leaving it alone.
+
+**Do not fix it by** setting an identity in the container, passing
+`-c user.email=…`, or using `--no-gpg-sign`. Each produces a commit that is not
+what the developer's configuration asks for, and hides the cause.
+
+**When the copy happens:**
+
+| Event | `~/.gitconfig` in the container |
+| --- | --- |
+| First creation, or rebuild | new container, no file; copied from the host after `postCreate` |
+| Stop and start, or reconnect | the container's existing file is kept; later host changes do not arrive |
+| Host config changed, or the container was built by an older template | stale until you rebuild |
+
+**Signing over SSH** needs more than the config: the forwarded agent has to offer
+the key, `user.signingkey` has to mean something in the container (the public key
+itself as `key::ssh-ed25519 …`, not a host path), and `gpg.ssh.program` must not
+point at a host binary. VS Code copies the allowed signers file as well.
+`.devcontainer/git-doctor.sh` checks all of it without requesting a signature.
