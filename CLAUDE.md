@@ -80,7 +80,7 @@ version of this section.
     settings go to `~/.config/git/config` (gotchas #30, #32).
 12. No secrets anywhere, and no developer's identity or public keys either.
 13. An overlay must not add files to the project itself.
-14. `postStartCommand` and `postAttachCommand` are always objects keyed by overlay id.
+14. `postStartCommand` and `postAttachCommand` are always objects keyed by overlay id (base's own key is `clone`).
     As a string, the last overlay merged would silently replace the others'.
 
 ## Adding an overlay

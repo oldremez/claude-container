@@ -22,6 +22,8 @@ warn() { echo "    project-files: warning: $*" >&2; }
 
 [ -d "$FILES" ] || { echo "project-files: $FILES is not mounted; rebuild the container" >&2; exit 1; }
 cd "$PROJECT"
+# If the clone failed during creation, clone.sh is run by hand, and runs this again.
+if [ -z "$(ls -A)" ]; then echo "    project-files: the project is not cloned yet"; exit 0; fi
 git rev-parse --git-dir >/dev/null || { echo "project-files: $PROJECT is not a git checkout" >&2; exit 1; }
 
 # Hide a path from git, in the checkout's private ignore file. A link would only

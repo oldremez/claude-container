@@ -215,7 +215,10 @@ test('overlays that run on every start do not replace each other', () => {
   // As strings, the overlay merged last would silently disable the firewall.
   const all = readCfg(build({ overlays: OVERLAYS, out: tmpdir() }).outDir);
   assert.deepEqual(Object.keys(all.postStartCommand), ['firewall']);
-  assert.deepEqual(all.postAttachCommand, { 'project-files': '/opt/devcontainer/link-files.sh' });
+  assert.deepEqual(all.postAttachCommand, {
+    clone: '/opt/devcontainer/clone.sh --remind',
+    'project-files': '/opt/devcontainer/link-files.sh',
+  });
   assert.ok(!('postStartCommand' in readCfg(build({ overlays: [], out: tmpdir() }).outDir)));
 });
 
@@ -292,7 +295,7 @@ test('named volumes carry the owner, so that two projects cannot share one', () 
 });
 
 test('the clone snippet clones once, keeps existing work, and refuses a foreign directory', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'base/postCreate.d/15-clone-repo.sh'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'base/postCreate.d/45-clone-repo.sh'), 'utf8');
   const origin = tmpdir();
   const env = { PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_NOSYSTEM: '1', SCRIPT_DIR: '/x' };
   const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { env, cwd }).toString().trim();
@@ -320,7 +323,58 @@ test('the clone snippet clones once, keeps existing work, and refuses a foreign 
 
   const failed = run(tmpdir(), `file://${origin}-nope`);
   assert.notEqual(failed.status, 0);
-  assert.match(failed.stderr.toString(), /postCreate\.sh/, 'must say how to finish by hand');
+  assert.match(failed.stderr.toString(), /clone\.sh/, 'must say how to finish by hand');
+});
+
+test('a private clone that fails during creation does not fail the container, and clone.sh completes it', () => {
+  // The approval request may not appear during creation (gotchas #35).
+  const out = tmpdir();
+  build({ overlays: ['project-files'], out, placeholders: { '{{CLONE_URL}}': 'git@example.invalid:a/b.git', '{{PROJECT_INSTALL_CMD}}': 'touch installed' } });
+  const dc = path.join(out, '.devcontainer');
+  const [ws, home, bin, files] = [tmpdir(), tmpdir(), tmpdir(), tmpdir()];
+  // Stands in for ssh: serves a local repository, or fails like a locked agent.
+  const origin = tmpdir();
+  const env = {
+    PATH: `${bin}:${process.env.PATH}`, HOME: home, CLAUDE_CONFIG_DIR: home, GIT_CONFIG_NOSYSTEM: '1',
+    WORKSPACE_FOLDER: ws, PROJECT_FILES_DIR: files, ORIGIN: origin,
+  };
+  const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { env, cwd });
+  git(origin, 'init', '-q', '-b', 'main');
+  git(origin, 'commit', '-q', '--allow-empty', '-m', 'one');
+  const ssh = (body) => fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\necho x >> "$HOME/ssh-calls"\n${body}\n`, { mode: 0o755 });
+  const calls = () => (fs.existsSync(path.join(home, 'ssh-calls')) ? fs.readFileSync(path.join(home, 'ssh-calls'), 'utf8').length / 2 : 0);
+  const run = (script, ...args) => {
+    const r = spawnSync('bash', [path.join(dc, script), ...args], { env, cwd: ws });
+    return { status: r.status, text: r.stdout.toString() + r.stderr.toString() };
+  };
+
+  ssh('exit 255');
+  const create = run('postCreate.sh');
+  assert.equal(create.status, 0, create.text);
+  assert.match(create.text, /ONE STEP LEFT/);
+  assert.equal(calls(), 1, 'one attempt, no retry loop');
+  assert.deepEqual(fs.readdirSync(ws), []);
+  assert.equal(run('link-files.sh').status, 0, 'attaching before the clone must not fail');
+
+  assert.notEqual(run('clone.sh').status, 0);
+  assert.match(run('clone.sh', '--remind').text, /ONE STEP LEFT/);
+
+  ssh('exec git upload-pack "$ORIGIN"');
+  const done = run('clone.sh');
+  assert.equal(done.status, 0, done.text);
+  assert.match(done.text, /postCreate: done/);
+  assert.ok(fs.existsSync(path.join(ws, 'installed')), 'the remaining steps must run');
+  assert.equal(run('clone.sh', '--remind').text, '');
+  // When the approval does come during creation, nothing is left to do by hand.
+  const ws2 = tmpdir();
+  const direct = spawnSync('bash', [path.join(dc, 'postCreate.sh')], { env: { ...env, WORKSPACE_FOLDER: ws2 }, cwd: ws2 });
+  assert.equal(direct.status, 0);
+  assert.doesNotMatch(direct.stdout.toString(), /ONE STEP LEFT/);
+  assert.ok(fs.existsSync(path.join(ws2, 'installed')));
+
+  const before = calls();
+  assert.equal(run('postCreate.sh').status, 0, 'a rebuild finds the checkout');
+  assert.equal(calls(), before);
 });
 
 test('project-files: links, relinks, and never overwrites', () => {

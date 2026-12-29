@@ -23,7 +23,8 @@ GIT_TEMPLATE_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
 mkdir -p "$(dirname "$GIT_TEMPLATE_CONFIG")"
 git config --file "$GIT_TEMPLATE_CONFIG" --add safe.directory "$WORKSPACE"
 
-if [ -e "$HOME/.gitconfig" ]; then
+# Not when clone.sh runs this later: by then the copy has happened.
+if [ -z "${BY_HAND:-}" ] && [ -e "$HOME/.gitconfig" ]; then
   echo "    note: $HOME/.gitconfig already exists, so VS Code will not copy the host's."
   echo "          Expected if a dotfiles repo or the image provides it. Otherwise find what wrote it (gotchas #32)."
 fi

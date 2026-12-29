@@ -234,6 +234,7 @@ Left side is this template; right side is the clone the config goes to.
 ```
 base/devcontainer.json      → .devcontainer/devcontainer.json
 base/postCreate.sh          → .devcontainer/postCreate.sh          (chmod +x)
+base/clone.sh               → .devcontainer/clone.sh               (chmod +x)
 base/git-doctor.sh          → .devcontainer/git-doctor.sh          (chmod +x)
 base/postCreate.d/*.sh      → .devcontainer/postCreate.d/*.sh
 base/features/*             → .devcontainer/features/*             (chmod +x install.sh)
@@ -319,8 +320,8 @@ you skipped.
 7. No secret values anywhere: `grep -rE '(sk-|ghp_|AKIA|-----BEGIN)' .devcontainer/`.
 8. Every `postCreate.d/` file that base and the chosen overlays
    have is present, and no file from anything unchosen is.
-9. `postStartCommand` exists **iff** `firewall` was chosen, and `postAttachCommand`
-   **iff** `project-files` was. Both are objects keyed by overlay id.
+9. `postStartCommand` exists **iff** `firewall` was chosen. `postAttachCommand` has
+   base's `clone`, and `project-files` **iff** that was chosen. Both are objects.
 10. `initializeCommand`'s first path and the Claude config mount's `source=` are the
     **same string**, character for character. Two spellings of one directory
     means the hook creates a directory the mount does not use, and the mount
@@ -367,7 +368,10 @@ Output, in this order:
 4. **First steps after launch:**
    - `claude auth login` (interactive — it cannot be scripted, and nothing in
      the container works without it);
-   - watch the create log for `==> postCreate: done`;
+   - if the project is cloned over SSH: approve the request on the host during creation.
+     If it does not appear, the container opens with an empty project folder: run
+     `/opt/devcontainer/clone.sh` in the terminal (gotchas #35);
+   - watch the log for `==> postCreate: done`;
    - run `/opt/devcontainer/git-doctor.sh`, which checks that the git identity and
      signing setup arrived from the host. If they did not, the fix is on the host
      or a rebuild, never an identity typed into the container;
