@@ -50,7 +50,7 @@ in both READMEs and add a decision rule to SETUP.md Step 2.
 
 ## Invariants the tests enforce
 
-`node --test tests/` fails if any of these break. Read
+`npm test` fails if any of these break. Read
 `tests/structure.test.js` before changing structure; it's the executable
 version of this section.
 
@@ -103,7 +103,7 @@ version of this section.
 7. Consider whether it deserves a CI matrix row in `.github/workflows/ci.yml`.
    Build time is not free; add one when the overlay can fail at *build* time
    (features, apt packages, capabilities) rather than only at use time.
-8. `node --test tests/` must pass.
+8. `npm test` must pass.
 
 ## Writing style for this repo
 

@@ -33,7 +33,10 @@ audit from this container. This repo's own container runs on a volume as well, a
    (`overlays/project-files/README.md`, marked unverified). The rest of the overlay is
    confirmed on macOS with Colima, in the trial config, which is now on the
    template's version.
-2. Move the other own repos from `bind` to `volume`, one at a time.
+2. If a second project needs its own image (`SETUP.md` Step 2), turn that procedure into
+   an overlay for `volume`. It needs a host-visible directory of its own for the mark,
+   because it may not depend on `project-files`.
+3. Move the other own repos from `bind` to `volume`, one at a time.
 
 ## Decide what to do about git hooks everywhere
 

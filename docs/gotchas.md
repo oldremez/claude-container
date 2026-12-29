@@ -782,3 +782,30 @@ one.
 
 **Where:** `overlays/codex` sets it in `/etc/codex/config.toml`, which the user's own
 `~/.codex/config.toml` overrides.
+
+---
+
+## 38. An image can loosen the container that is built on it
+
+**Symptom:** none. The container has a privilege or a host mount that is not in its
+`devcontainer.json`.
+
+**Cause:** dev container settings can also come from the image, in a label named
+`devcontainer.metadata`. Published images and features use it for harmless things. The
+[specification](https://containers.dev/implementors/spec/) allows `privileged`, `capAdd`,
+`securityOpt` and `mounts` in it too, and they are added to yours: `privileged` is on if
+either side turns it on, lists are joined. `--cap-drop=ALL` in your config does not
+protect against that. `initializeCommand` cannot come from the label.
+
+It matters when an agent can edit the `Dockerfile` the image is built from. The build
+itself does not show the host to the commands it runs; the label is what reaches further.
+
+**What to do:** inspect the built image, not the `Dockerfile`. The label can be inherited
+from the base image, and text can be written to avoid a search. Refuse the image if
+`docker image inspect --format '{{json .Config}}'` shows the label. Refuse `OnBuild`
+entries as well, since they run in the build on top and could add it there.
+
+This does not make the image trustworthy, only no more dangerous than the agent already
+is inside the container. Taken from the specification, not tried with a hostile image.
+
+**Where:** `SETUP.md` Step 2, "When the project needs its own image". No overlay ships it.
