@@ -19,7 +19,7 @@ The folder is the list. There is nothing to declare per file.
 | You | Then |
 | --- | --- |
 | change a value, on the host or in the container | the other side sees it at once. A dev server may need a restart: file change events from a macOS host may not reach the container (unverified) |
-| add or delete a file | it is linked or unlinked at the next start, or now with `/opt/devcontainer/link-files.sh` |
+| add or delete a file | it is linked or unlinked the next time VS Code connects (reload or reopen the window), or now with `/opt/devcontainer/link-files.sh` |
 | create a file inside the container | put it in `/opt/project-files/<path>` and run the script. A file created only in the project stays in the volume |
 | delete the volume or rebuild | the files are untouched and are linked again |
 
@@ -27,7 +27,7 @@ Only files are linked, never directories. Symlinks in `files/` are ignored.
 
 ## What it will not do
 
-- **Replace a file that differs.** It keeps both and warns at each start. The usual
+- **Replace a file that differs.** It keeps both and warns each time it runs. The usual
   cause is a tool that saves by replacing the file, such as `sed -i`: the link becomes
   a real file, and that edit is only in the volume. An identical copy is replaced by
   a link.

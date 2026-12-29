@@ -15,9 +15,11 @@
     "source=${localWorkspaceFolder}/files,target=/opt/project-files,type=bind"
   ],
 
-  // Every start, to pick up files added while the container was stopped. An object,
-  // so that it merges with another overlay's command instead of replacing it.
-  "postStartCommand": {
+  // Every time VS Code connects, which includes reopening or reloading the window.
+  // Not postStart: reopening a window often reconnects to a container that is still
+  // running, so a file added in between would seem to be ignored. An object, so that
+  // it merges with another overlay's command instead of replacing it.
+  "postAttachCommand": {
     "project-files": "/opt/devcontainer/link-files.sh"
   }
 }

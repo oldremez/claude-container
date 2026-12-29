@@ -81,8 +81,8 @@ version of this section.
 
 13. An overlay works with both workspace types, or lists the ones it supports in
     `workspaces` in its manifest. It must not add files to the project itself.
-14. `postStartCommand` is always an object keyed by overlay id. As a string, the
-    last overlay merged would silently replace the others'.
+14. `postStartCommand` and `postAttachCommand` are always objects keyed by overlay id.
+    As a string, the last overlay merged would silently replace the others'.
 
 ## Adding an overlay
 

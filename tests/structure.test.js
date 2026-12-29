@@ -258,7 +258,8 @@ test('overlays that run on every start do not replace each other', () => {
 
   // As strings, the overlay merged last would silently disable the firewall.
   const all = readCfg(build({ overlays: overlaysFor('volume'), out: tmpdir() }).outDir);
-  assert.deepEqual(Object.keys(all.postStartCommand).sort(), ['firewall', 'project-files']);
+  assert.deepEqual(Object.keys(all.postStartCommand), ['firewall']);
+  assert.deepEqual(all.postAttachCommand, { 'project-files': '/opt/devcontainer/link-files.sh' });
   assert.ok(!('postStartCommand' in readCfg(build({ overlays: [], out: tmpdir() }).outDir)));
 });
 

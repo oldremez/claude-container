@@ -56,6 +56,7 @@ For a container that already exists and is misbehaving. Each row points at the
 | `Permission denied (publickey)` on a repo you have access to | the host's SSH agent is closed or locked; `ssh-add -l` tells | #35 |
 | Creation stops with `could not clone` | private repo and the SSH agent was not available yet; the message says what to run in the terminal | #35, `workspaces/volume` README |
 | `.env` is missing in a volume workspace, or an edit to it does not reach the host | ignored files are not in a clone; or a tool replaced the link with a real file. Run `/opt/devcontainer/link-files.sh`, it reports both | #36, project-files README |
+| A file added to `files/` does not appear in the project | files are linked when VS Code connects. Reload the window, or run `/opt/devcontainer/link-files.sh` | project-files README |
 | The project's own `.devcontainer/` has no effect | expected with a volume workspace: the container comes from the folder you opened | `workspaces/volume` README |
 | lefthook or pre-commit hooks stopped running | `git-ai-commit` redirects `core.hooksPath`; do not combine them | git-ai-commit README |
 | Volume workspace is empty or freshly cloned | the volume was removed, or its name changed in the config | #33 |

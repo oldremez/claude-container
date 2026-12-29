@@ -243,7 +243,7 @@ cause. A missing sibling should fail, loudly, saying what to clone.
 | `updateContentCommand` | on create and on prebuild content updates | dependency install in prebuild setups |
 | `postCreateCommand` | once after create | installs, one-time config |
 | `postStartCommand` | **every** start | anything in the network namespace or process state — the firewall |
-| `postAttachCommand` | every attach | UI-side niceties |
+| `postAttachCommand` | every time VS Code connects, also to a container that was never stopped | anything that should follow a window reload — the `project-files` links |
 
 Putting a start-scoped thing in `postCreate` produces the nastiest class of bug
 in this list, because it works right up until the first restart.

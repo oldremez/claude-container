@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Links every file under /opt/project-files into the project at the same path.
 #
-# Runs on every start. Run it by hand after adding or deleting a file. Changing a
-# file's contents needs nothing: a link always shows the current contents.
+# Runs every time VS Code connects. To pick up an added or deleted file without
+# reloading the window, run it by hand. Changing a file's contents needs nothing: a
+# link always shows the current contents.
 #
 # It never overwrites or deletes a real file in the project. What it cannot link it
 # reports, and still exits 0, because a stray file must not stop the container.

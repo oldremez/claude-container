@@ -302,8 +302,8 @@ you skipped.
 7. No secret values anywhere: `grep -rE '(sk-|ghp_|AKIA|-----BEGIN)' .devcontainer/`.
 8. Every `postCreate.d/` file that the workspace type and the chosen overlays
    declare is present, and no file from anything unchosen is.
-9. `postStartCommand` is an object with one entry each for `firewall` and
-   `project-files`, if chosen, and is absent if neither was.
+9. `postStartCommand` exists **iff** `firewall` was chosen, and `postAttachCommand`
+   **iff** `project-files` was. Both are objects keyed by overlay id.
 10. `initializeCommand`'s first path and the Claude config mount's `source=` are the
     **same string**, character for character. Two spellings of one directory
     means the hook creates a directory the mount does not use, and the mount
