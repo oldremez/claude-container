@@ -48,9 +48,8 @@ have to allow it.
   `api.openai.com`. Unverified as a complete list; blocked lookups during a login show
   what is missing.
 
-Unverified: that the extension follows `approval_policy` and `sandbox_mode` from
-`/etc/codex/config.toml`. The documentation says it shares the CLI's configuration.
-Asking it to run a command in a new container settles it.
+The extension follows `/etc/codex/config.toml` too: it runs commands without a prompt and
+without the `bwrap` error (seen on macOS with Colima).
 
 ## Instructions for the agent
 
