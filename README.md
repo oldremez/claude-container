@@ -11,14 +11,14 @@ first.
 
 ## Use it
 
-No agent has to run on your machine. This repo's own dev container is the workshop:
+Once this is set up, no agent runs on your machine. One container, the workshop, has a
+clone of this repo and an agent that prepares the configs of all other projects.
 
-1. Clone this repo, open it in VS Code, and choose "Reopen in Container". The
-   container clones the repo again, into a Docker volume, and works there. Your clone
-   on the host only supplies the config: edits to it do not show up inside, and the
-   agent cannot change it.
-2. Create an empty private repo for your configs, and clone it on your machine.
-3. Ask the agent in the container:
+1. Create an empty private repo for your configs, and clone it on your machine.
+2. Set up the workshop, once. It is a config like any other, with this repo as its project,
+   so it is made the same way: give an agent this repo and step 3 with this repo's URL.
+   That first time there is no workshop yet, so the agent runs wherever you have one.
+3. Ask the agent in the workshop:
 
    > "Set up a dev container for https://github.com/acme/jenga, following SETUP.md.
    > Configs go to `<your configs repo>`."

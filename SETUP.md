@@ -1,7 +1,7 @@
 # SETUP.md — prompt template: set up a dev container from this template
 
-> **How to use this file.** Open this repo in its own dev container and ask the
-> agent there:
+> **How to use this file.** Ask the agent in the workshop, the container that has a
+> clone of this repo (README, "Use it"):
 >
 > > "Set up a dev container for https://github.com/acme/jenga, following SETUP.md.
 > > Configs go to `<your configs repo>`."
@@ -20,7 +20,7 @@ you did and what is left for a human to do.
 
 ## Where you are, and why it matters
 
-You run in this template's container, not on the user's machine and not inside the
+You run in the workshop container, not on the user's machine and not inside the
 target repo. What you write does reach the user's machine: `devcontainer.json` is
 executed by the host before any container exists (gotchas #34). Therefore:
 

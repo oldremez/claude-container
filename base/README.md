@@ -65,11 +65,8 @@ The container writes to `claude-data/`, so the rule for `files/` holds for it to
 no terminal and no git inside it on the host ([gotchas #36](../docs/gotchas.md)).
 The shipped `.gitignore` and `.vscode/settings.json` cover the accidental cases.
 
-**If the folder you open is a clone of the project itself**, do not put `claude-data/`
-in it: a login token has no place there, and the project's own `.gitignore` and VS Code
-settings are not yours to replace. Use `~/.claude-containers/<org>/<repo>` instead,
-in `initializeCommand` and in the mount, leave those two files out, and record it in
-`localChanges`. This repo's own `.devcontainer/` does that, because people open their clone.
+**Do not put the config in a clone of the project.** A login token has no place there, and
+the project's own `.gitignore` and VS Code settings are not yours to replace.
 
 ### Moving an existing container's data
 

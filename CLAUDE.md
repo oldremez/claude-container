@@ -8,10 +8,9 @@ instead — stop reading this file.
 
 A dev container template for agent-driven development, structured as a **base
 layer and opt-in overlays**, assembled by an agent that
-follows `SETUP.md`. This repo's own container is where that agent runs. Its
-`.devcontainer/` is an assembled config like any other, on a volume workspace: editing
-it here changes nothing until the edit is pushed, reviewed, pulled on the host and the
-container rebuilt.
+follows `SETUP.md`. That agent, and you, run in the workshop: a dev container assembled
+from this template like any other. Its config is in the owner's configs repo, not here, so
+changing the template does not change the container you are in.
 
 It ships no product code. Its output is a `.devcontainer/` in someone else's
 repo. That means the deliverable is **correctness plus explanation**: a
