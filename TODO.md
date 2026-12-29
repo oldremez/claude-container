@@ -5,13 +5,40 @@ something, the lesson goes to [docs/gotchas.md](docs/gotchas.md).
 
 ## Rework how devcontainer configs are managed across repos
 
-Not designed yet. Today every target repo gets its own assembled copy of the
-template, and nothing carries a later fix to the copies that already exist. The
-git hooks entry below is an example: the fix is in the template, but each repo
-set up earlier still needs a manual change.
+Today every target repo gets its own assembled copy of the template, and nothing
+carries a later fix to the copies that already exist.
 
-The next two entries are inputs to this. Decide them as part of it, not one repo
-at a time.
+**Decided:**
+
+- No agent runs on the host. This repo's container is the workshop: the agent
+  clones a target repo inside it, assembles or updates the config, and pushes.
+  The developer reviews the diff before opening it, because `devcontainer.json`
+  runs on the host (gotchas #29).
+- Volume workspaces (gotchas #33) are the direction for all projects, own ones
+  included, moved over one at a time as the trial holds up.
+- Repos we cannot commit to get theirs from a separate private repo. Separate,
+  because this checkout is shared with the host: a config kept here would take
+  effect on the host the moment an agent edits it, with no review.
+- Every assembled config has a `template.json` with the template commit, overlays
+  and answers, so that an update does not have to guess what was customised.
+
+**On trial: volume mode.** The project is cloned into a Docker volume and the
+opened folder holds only the config. The host never sees files the agent wrote,
+which settles the git hooks question below for every repo that moves. The cost is
+that unpushed work exists only in the volume.
+
+**Next:**
+
+1. Open the trial config and see whether it builds and works in VS Code.
+2. If it does, add the mode to `base/` and `SETUP.md`, with tests. `SETUP.md` still
+   assumes an agent started inside the target repo on the host.
+3. Write the "set up", "update" and "audit" procedures, and generate
+   `template.json`.
+4. Decide where the config of an own repo lives once its code is in a volume. Kept
+   in the project, it sits in a volume the agent can write to, and it is unclear
+   which copy VS Code reads on a rebuild. Kept in the configs repo, own and external
+   repos work the same way. The second looks simpler.
+5. Move one own repo built from the old template, then the rest.
 
 ## Decide what to do about git hooks everywhere
 
@@ -28,7 +55,7 @@ the overlay writes to a config file inside the container instead.
 - With the old value gone, commits made on the host get no drafted message.
   Decide whether that matters, and if so where a host-side hook would live so
   that the agent cannot edit it.
-- `.git/hooks` read-only is a partial measure: `.git/config` and `.git/commondir`
+- For repos that stay on a bind mount, `.git/hooks` read-only is a partial measure: `.git/config` and `.git/commondir`
   can still redirect host git. Decide whether to accept that, or to stop running
   host git in checkouts an agent works in.
 
