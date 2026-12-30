@@ -107,7 +107,7 @@ credentials and causes no approval prompt. Pushes go over SSH and do.
 A private repo needs an SSH `{{CLONE_URL}}`, and the host's agent has to approve during
 creation. That can fail: the approval request may not appear at that moment, and after
 about a minute the clone ends with `signing failed … communication with agent failed`
-(gotchas #35). The container then opens anyway, with an empty project folder and a
+(gotchas #35, which also has the 1Password setting that helped). The container then opens anyway, with an empty project folder and a
 message with one command:
 
 ```bash
