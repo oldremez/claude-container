@@ -688,10 +688,14 @@ host. Listing keys did not ask for approval with 1Password.
 **During creation the request may never appear.** A private clone in `postCreateCommand`
 hung and failed with `communication with agent failed` on several projects, once with the
 person watching the screen. The same clone from a terminal in the same container worked
-each time (macOS, Colima, VS Code, 1Password). Why is unverified; 1Password's documentation
-does not mention it, and its log on the host at that moment would settle it. So the
-template tries during creation, and when that fails it opens the container and shows the
-command for the terminal.
+each time (macOS, Colima, VS Code, 1Password).
+
+What helped: in 1Password, Settings > General, turn on **Keep 1Password in the menu bar**
+and **Start at login**. 1Password recommends both, so that the agent keeps running when the
+app's window is closed. With the first one on, the request appeared by itself in the next
+project. That is one observation, so the cause is likely, not proven. The template
+therefore still handles a failure: it tries during creation, and when that fails it opens
+the container and shows the command for the terminal.
 
 For an agent working unattended: say that an approval is coming before you commit
 or push, use a timeout, and stop after a failed attempt. A retry loop trains the

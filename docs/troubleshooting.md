@@ -51,7 +51,7 @@ For a container that already exists and is misbehaving. Each row points at the
 | `git push` or `git commit` hangs with no output | an approval prompt is waiting on the host | #35 |
 | `Permission denied (publickey)` on a repo you have access to | the host's SSH agent is closed or locked; `ssh-add -l` tells | #35 |
 | The project folder is empty after the first start | cloning a private repo during creation failed; run `/opt/devcontainer/clone.sh` in the terminal and approve the request on the host | #35, base README |
-| `could not clone` | the host's SSH agent was locked, or its approval request was missed or never appeared; run `/opt/devcontainer/clone.sh` again, no rebuild needed | #35, base README |
+| `could not clone` | the host's SSH agent was locked, or its approval request was missed or never appeared (1Password: keep it in the menu bar); run `/opt/devcontainer/clone.sh` again, no rebuild needed | #35, base README |
 | `.env` is missing, or an edit to it does not reach the host | ignored files are not in a clone; or a tool replaced the link with a real file. Run `/opt/devcontainer/link-files.sh`, it reports both | #36, project-files README |
 | A file added to `files/` does not appear in the project | files are linked when VS Code connects. Reload the window, or run `/opt/devcontainer/link-files.sh` | project-files README |
 | Codex answers, but every command fails with `bwrap: No permissions to create new namespace` | its own sandbox cannot start in this container | #37, codex README |

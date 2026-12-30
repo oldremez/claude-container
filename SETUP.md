@@ -361,6 +361,8 @@ Output, in this order:
    - move Claude's data first, if an earlier container kept it elsewhere
      (`base/README.md`);
    - export any host secrets;
+   - with a private project and 1Password as the SSH agent: turn on "Keep 1Password in
+     the menu bar" and "Start at login" in its settings (gotchas #35);
    - rebuild/reopen the container.
 
    The Claude config directory is *not* on this list: `initializeCommand` creates it
